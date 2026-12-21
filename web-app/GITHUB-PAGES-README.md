@@ -2,7 +2,7 @@
 
 <img src="jozisec-icon-512.png" alt="JoziSec Cloak logo" width="128">
 
-**A private toolkit for your files. Check photos, GIFs, videos, music and documents for AI-generation markers and hidden personal data and save a clean copy, plus redact, PDF, lock, convert, QR and password tools. Runs entirely on your device, works offline, and never uploads your files.**
+**A private toolkit for your files. Check photos, GIFs, videos, music and documents for AI-generation markers and hidden personal data and save a clean copy, plus redact, document scanner, PDF, lock, convert, QR and password tools. Runs entirely on your device, works offline, and never uploads your files.**
 
 Works on phones and computers. Install it from the website link and it gets its own icon and window, with no app store and no account.
 
@@ -12,10 +12,11 @@ Works on phones and computers. Install it from the website link and it gets its 
 
 - **Check if a photo, video or song is AI-generated:** AI labels, Content Credentials (C2PA) and known AI tools such as Midjourney, DALL·E, Sora, Suno and Udio
 - **Remove metadata:** strip GPS location and EXIF data from photos, and hidden data from videos, PDFs, Word documents, MP3s and GIFs
-- **Redact photos:** blur, pixelate or black out faces, number plates, addresses and text
+- **Redact photos:** blur, pixelate or black out faces, number plates, addresses and text, with boxes, ovals or freehand shapes
+- **Scan documents:** photograph pages with your phone and get a straight, clean PDF or JPG, like a scanner
 - **PDF tools:** merge, split, reorder and rotate pages, sign a PDF, add text or the date, turn photos into a PDF, shrink a PDF
 - **Encrypt files:** password-protect any file with AES-256, including a self-opening file you can send to anyone
-- **Convert images:** HEIC to JPG, PNG or WebP, resize photos, compress an image under a chosen file size
+- **Convert images:** HEIC to JPG, PNG or WebP, resize photos or set an exact size for banners and posts, compress an image under a chosen file size
 - **QR codes:** make QR codes for links, Wi-Fi, contacts and crypto, and check where a QR code really leads before opening it
 - **Passwords:** generate strong passwords and passphrases, and check how strong a password is
 
@@ -54,10 +55,11 @@ It does **not** change anything visible: faces, text, names, signatures and wate
 
 | Tool | What it does |
 |---|---|
-| **Redact** | Black out, pixelate or blur parts of a photo (faces, number plates, addresses, screen details) with a rectangle, square, oval or circle. Shapes can be moved, resized or changed after drawing. The covered area is permanently replaced, and the saved photo has no hidden data |
+| **Redact** | Black out, pixelate or blur parts of a photo (faces, number plates, addresses, screen details) with a rectangle, square, oval, circle or a freehand shape you draw. Shapes can be moved, resized or changed after drawing. The covered area is permanently replaced, and the saved photo has no hidden data |
+| **Doc Scanner** | Take or choose photos of pages. It finds the page edges, straightens each page as if scanned flat, and evens out shadows. Choose colour, enhanced, greyscale or black and white, then save a PDF (A4, Letter or fit) or JPGs. Scans carry no location, camera or date data |
 | **PDF** | Merge PDFs, reorder, rotate, delete and extract pages, split into single pages, turn photos into a PDF, sign (draw your signature with a thin, medium or thick pen) or type text such as your name or today's date, in regular or bold, and shrink big scans. A large page preview shows exactly what you added. Saved PDFs carry no author details |
 | **Lock** | Password-protect any file (AES-256). Save it as a self-opening file the other person unlocks in their browser without this app, or as a `.locked` file for this app |
-| **Convert** | Photos (including iPhone HEIC) to JPG, PNG or WebP, resized, or squeezed under a file size you choose. Several at once, saved as a ZIP |
+| **Convert** | Photos (including iPhone HEIC) to JPG, PNG or WebP, resized, set to an exact size for banners, posts and headers (with presets, crop, fit or stretch), or squeezed under a file size you choose. Several at once, saved as a ZIP |
 | **QR** | Make QR codes for links, Wi-Fi, contacts, email, phone, text and crypto. Read a QR code from a photo or the camera and see where it really leads, with warnings for common tricks |
 | **Passwords** | Random passwords and easy-to-say passphrases, and a strength check. Nothing you type is sent or saved |
 
@@ -83,7 +85,7 @@ Open the website link, then:
 | **Android** (Chrome, Brave, Edge, Samsung Internet) | Menu → **Install app** / **Add to Home screen**. Also appears in the **Share** menu |
 | **iPhone / iPad** (Safari) | Share → **Add to Home Screen** |
 
-**Saving:** *Save to…* lets you choose the folder (Chrome and Edge; in Brave enable `brave://flags` → *File System Access API*). *Downloads* saves to your Downloads folder. *Share* (phones) sends the clean file to another app.
+**Saving:** *Save to…* lets you choose the folder (Chrome and Edge; in Brave enable `brave://flags` → *File System Access API*). Where the browser can't choose a folder, the file goes to your Downloads folder. *Share* (phones) sends the clean file to another app.
 
 **Needs:** an up-to-date browser (Safari on iOS 16.4+, or a current Chrome, Edge, Brave, Firefox or Samsung Internet). Very large videos may be too big for a phone's memory; clean those on a computer.
 
@@ -112,6 +114,7 @@ Send only the coin shown, on the network shown. The same addresses, with QR code
 | `sw.js` | Offline support (keeps the app and its tools on the device) and the Android share target |
 | `manifest.webmanifest` | App name, icons and install settings |
 | `*.png` | App icons |
+| `LICENSE` | The GNU General Public License v3.0 that the app is released under |
 
 ## Source code and licence
 

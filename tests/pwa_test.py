@@ -43,7 +43,7 @@ try:
             same = hashlib.sha256(open(p, "rb").read()).digest() == hashlib.sha256(open(f"{DESK}/{base}_clean{ext}", "rb").read()).digest()
             check(same, f"offline clean + save {n} -> {d.value.suggested_filename} identical to desktop")
         # Android "Share to": post a file to the share target, then open the app as Android would
-        pg.evaluate("""async () => { const b = await (await fetch('cloak-icon-192.png')).blob();
+        pg.evaluate("""async () => { const b = await (await fetch('jozisec-icon-192.png')).blob();
             const fd = new FormData(); fd.append('files', new File([b], 'shared_photo.png', {type:'image/png'}));
             await fetch('share-target', {method:'POST', body: fd}); }""")
         pg.goto(URL + "?shared=1")

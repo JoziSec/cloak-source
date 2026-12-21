@@ -27,7 +27,7 @@ Requires Go 1.24 and Python 3. Run `sh ./build.sh` (or the two commands in it on
 | `main_js.go` | WebAssembly entry point: `inspect`, `clean`, `zip` for the page |
 | `origin.go`, `c2pa.go` | AI detection: Content Credentials reader and origin signals |
 | `report.go`, `exif.go`, `jpeg.go`, `png.go`, `webp.go`, `gif.go`, `bmff.go`, `mp4.go`, `heic.go`, `mp3.go`, `pdf.go`, `docx.go` | Scanning and cleaning engine |
-| `brand/` | Logo artwork (`make_logo_planet.py`) and the script that renders the app icons into `app-icons/` |
+| `brand/` | The logo artwork (`logo-artwork.png`, made with an AI image generator) and `make_logo.py`, which makes the app icons in `app-icons/` and the header emblem from it |
 | `seo/` | `robots.txt` and `sitemap.xml` for the published app |
 | `fonts/` | Orbitron, Exo 2 and Share Tech Mono (latin subset), with their SIL Open Font License 1.1 texts |
 

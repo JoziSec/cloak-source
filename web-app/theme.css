@@ -18,7 +18,7 @@ code,.pwout code,.coin code,.qrres code,#ver{font-family:var(--code)}
 .top{padding:calc(22px + env(safe-area-inset-top)) 0 0}
 .brand{position:relative;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center;text-align:left;gap:6px 14px}
 .brand .t{flex:none}
-.logo{width:76px;height:76px;margin:-6px -4px -6px 0;filter:drop-shadow(0 6px 18px rgba(246,189,79,.35))}
+.logo{width:76px;height:76px;margin:-6px -4px -6px 0;filter:drop-shadow(0 4px 16px rgba(80,180,255,.45))}
 h1{font:800 clamp(24px,5.6vw,38px)/1.05 "Orbitron",var(--disp);letter-spacing:.1em;padding-left:0;text-transform:uppercase;isolation:isolate;
   background:none;-webkit-background-clip:border-box;background-clip:border-box;color:#f2f6ff;filter:none}
 /* 3D wordmark: white-to-gold face, a stepped bronze extrusion behind it, a glossy highlight on top */

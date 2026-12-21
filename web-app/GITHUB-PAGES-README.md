@@ -1,6 +1,6 @@
 # JoziSec Cloak
 
-<img src="cloak-icon-512.png" alt="JoziSec Cloak logo" width="128">
+<img src="jozisec-icon-512.png" alt="JoziSec Cloak logo" width="128">
 
 **A private toolkit for your files. Check photos, GIFs, videos, music and documents for AI-generation markers and hidden personal data and save a clean copy, plus redact, PDF, lock, convert, QR and password tools. Runs entirely on your device, works offline, and never uploads your files.**
 

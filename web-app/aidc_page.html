@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src blob:; connect-src blob: data:; worker-src blob:">
+<meta name="description" content="AI check and metadata cleaner for photos, GIFs, videos, MP3s, PDFs and Word files, plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
+<title>JoziSec Cloak</title>
+<style>
+__FONTS__
+:root{--bg:#05070e;--panel:rgba(12,18,36,.8);--panel2:rgba(16,24,48,.92);--ink:#e7ecff;--muted:#8d98bd;--line:rgba(120,160,255,.16);--c:#36e2ff;--b:#6f8dff;--m:#ff4fd8;--a:#ffb547;--r:#ff5c7c;--cs:rgba(54,226,255,.1);--glow:0 0 18px rgba(54,226,255,.28);--disp:"Orbitron","Segoe UI",sans-serif;--body:"Exo 2","Segoe UI",system-ui,sans-serif;--mono:"Share Tech Mono",Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow-x:clip}
+body{background:radial-gradient(1200px 600px at 80% -10%,rgba(111,141,255,.16),transparent 60%),radial-gradient(900px 500px at -10% 30%,rgba(255,79,216,.07),transparent 60%),var(--bg)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+#rain{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.42;pointer-events:none}
+.wrap{position:relative;z-index:1;max-width:1060px;margin:0 auto;padding:0 18px}
+/* bigger on computer screens: scale the whole interface (phones unchanged) */
+@media (min-width:1280px) and (min-height:640px){body{zoom:1.12;--z:1.12}}
+@media (min-width:1500px) and (min-height:760px){body{zoom:1.25;--z:1.25}}
+@media (min-width:1750px) and (min-height:900px){body{zoom:1.4;--z:1.4}}
+@media (min-width:2200px) and (min-height:1100px){body{zoom:1.6;--z:1.6}}
+button,a.btn{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>__TOOLS_CSS__</style>
+</head>
+<body>
+<canvas id="rain" aria-hidden="true"></canvas>
+
+<style>
+.top{padding:26px 0 8px}
+.brand{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.logo{width:54px;height:54px;flex:none;filter:drop-shadow(0 0 10px rgba(54,226,255,.55))}
+.brand .t{flex:1 1 260px}
+h1 .ai{background:linear-gradient(90deg,#ff4fd8,#b46bff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 10px rgba(255,79,216,.45))}
+h1{margin:0;font:800 clamp(22px,4.4vw,34px)/1.08 var(--disp);letter-spacing:.04em;background:linear-gradient(90deg,#e7ecff,#36e2ff 55%,#6f8dff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(54,226,255,.35))}
+.tag{margin-top:6px;font:15px var(--mono);color:var(--muted)}
+.tag .cur{display:inline-block;width:.55em;height:1em;vertical-align:-2px;background:var(--c);margin-left:3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.hbtns{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:8px;font:13px var(--mono);letter-spacing:.08em;color:var(--c);border:1px solid rgba(54,226,255,.35);background:var(--cs);padding:6px 12px;border-radius:3px}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+.steps{display:flex;gap:10px;margin:22px 0 14px;padding:0;list-style:none;font:13px var(--mono);letter-spacing:.12em;color:var(--muted);flex-wrap:wrap}
+.steps li{display:flex;align-items:center;gap:8px}
+.steps b{display:inline-grid;place-items:center;min-width:32px;height:24px;border:1px solid var(--line);border-radius:2px;font:600 11px var(--disp);color:var(--muted)}
+.steps li.on{color:var(--ink)}
+.steps li.on b{background:linear-gradient(135deg,var(--c),var(--b));border-color:transparent;color:#ffffff;box-shadow:var(--glow)}
+.steps .sep{width:28px;height:1px;background:var(--line);align-self:center}
+#pickbox{position:relative;overflow:hidden;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:38px 20px 30px;text-align:center;backdrop-filter:blur(3px);transition:box-shadow .2s,border-color .2s}
+#pickbox::before,#pickbox::after{content:"";position:absolute;width:26px;height:26px;border:2px solid var(--c);opacity:.85}
+#pickbox::before{top:10px;left:10px;border-right:0;border-bottom:0}
+#pickbox::after{bottom:10px;right:10px;border-left:0;border-top:0}
+#pickbox.over{border-color:var(--c);box-shadow:inset 0 0 50px rgba(54,226,255,.14),var(--glow)}
+#pickbox h2{margin:0 0 6px;font:700 clamp(17px,3vw,22px) var(--disp);letter-spacing:.1em}
+#pickbox p{margin:0 auto 20px;max-width:56ch;color:var(--muted);font-size:15px}
+.primary{display:inline-block;background:linear-gradient(135deg,var(--c),var(--b));color:#ffffff;border:0;min-height:46px;padding:0 24px;border-radius:3px;font:700 14px var(--disp);letter-spacing:.08em;box-shadow:var(--glow);text-decoration:none}
+.primary:hover{box-shadow:0 0 30px rgba(54,226,255,.55)}
+.primary:disabled{opacity:.5;cursor:default;box-shadow:none}
+.types{margin-top:18px;font:13px var(--mono);letter-spacing:.1em;color:var(--muted)}
+#status{margin-top:8px;font:13px var(--mono);color:var(--r);min-height:1.2em}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><defs><filter id="jz-glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#jz-glow)"><path d="M50 50 L50 8 L86 29 Z" fill="#ffe7a3" stroke="#ffe7a3" stroke-width=".4"/><path d="M50 50 L86 29 L86 71 Z" fill="#f6bd4f" stroke="#f6bd4f" stroke-width=".4"/><path d="M50 50 L86 71 L50 92 Z" fill="#d98a1f" stroke="#d98a1f" stroke-width=".4"/><path d="M50 50 L50 92 L14 71 Z" fill="#b06a14" stroke="#b06a14" stroke-width=".4"/><path d="M50 50 L14 71 L14 29 Z" fill="#e39a33" stroke="#e39a33" stroke-width=".4"/><path d="M50 50 L14 29 L50 8 Z" fill="#ffd27a" stroke="#ffd27a" stroke-width=".4"/></g><path d="M50 8 L86 29 L86 71 L50 92 L14 71 L14 29 Z" fill="none" stroke="#fff3cf" stroke-width="1.2" stroke-linejoin="round" opacity=".7"/><path d="M57 30 L57 57 C57 66 52 70 46 70 C40 70 36 66 36 60" fill="none" stroke="#05070e" stroke-width="10" stroke-linecap="round"/></svg>
+      <div class="t"><h1><span class="wm" data-t="JOZISEC">JoziSec</span> <span class="ai">Cloak</span></h1><div class="tag">Local-first privacy suite</div></div>
+      <div class="hbtns">
+        <span class="chip" title="Everything runs inside this page on your device. Nothing is uploaded."><i></i>OFFLINE · ON THIS DEVICE</span>
+      </div>
+    </div>
+    <nav class="toolbar" id="toolbar" aria-label="Current tool" hidden><button type="button" class="back" id="home-btn"><span aria-hidden="true">‹</span> ALL TOOLS</button><h2 id="tool-title"></h2></nav>
+    <section class="home" data-tab="home" aria-labelledby="home-h">
+      <div class="hero">
+      <h2 id="home-h">Privacy tools that never leave your device.</h2>
+      <ul class="pts"><li>Works offline</li><li>Nothing is uploaded</li><li>Free · no account · no tracking</li></ul>
+      </div>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="ig-s" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#7ff3ff"/><stop offset="1" stop-color="#6f8dff"/></linearGradient><linearGradient id="ig-f" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#36e2ff" stop-opacity=".55"/><stop offset="1" stop-color="#ff4fd8" stop-opacity=".16"/></linearGradient><radialGradient id="ig-o" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#9ff6ff"/><stop offset="1" stop-color="#ff4fd8"/></radialGradient></defs></svg><div id="tiles"><div class="grp-t"><h3>CLEAN UP</h3><a class="tile" href="#clean" data-go="clean" id="tile-clean"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="f" cx="24" cy="24" r="17" opacity=".55"/><circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="11" opacity=".75"/><circle cx="24" cy="24" r="5" opacity=".6"/><path class="f" d="M24 24V7a17 17 0 0 1 14.7 8.5z" stroke="none" opacity=".9"/><path d="M24 24l12.5-11.5"/><circle class="w" cx="31" cy="17.5" r="2"/><circle class="w" cx="15.5" cy="30" r="1.5" opacity=".8"/><circle class="w" cx="24" cy="24" r="1.6"/></svg></span><span class="tt"><b>Scan &amp; Clean</b><span>AI check and hidden-data removal</span></span><span class="tg" aria-hidden="true">›</span></a><a class="tile" href="#redact" data-go="redact" id="tile-redact"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M8 15V9h6M34 9h6v6M40 33v6h-6M14 39H8v-6"/><path class="f" d="M10 24c5-8 23-8 28 0-5 8-23 8-28 0z"/><circle class="o" cx="24" cy="24" r="6"/><circle class="d" cx="24" cy="24" r="2.6"/><circle class="w" cx="22" cy="22" r="1.1"/></svg></span><span class="tt"><b>Redact</b><span>Blur or black out faces and text</span></span><span class="tg" aria-hidden="true">›</span></a></div><div class="grp-t"><h3>DOCUMENTS</h3><a class="tile" href="#scanner" data-go="scanner" id="tile-scanner"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M15 10h13l6 6v22H15z"/><path d="M28 10v6h6"/><path d="M19.5 22h10M19.5 27h10M19.5 32h6.5" opacity=".85"/><path d="M6 14V7h7M35 7h7v7M42 34v7h-7M13 41H6v-7" opacity=".9"/><circle class="w" cx="42" cy="7" r="1.7"/><path d="M4 24h40" stroke="#fff" stroke-width="1.6" opacity=".9" class="scan"/></svg></span><span class="tt"><b>Doc Scanner</b><span>Photograph pages into a clean PDF</span></span><span class="tg" aria-hidden="true">›</span></a><a class="tile" href="#pdf" data-go="pdf" id="tile-pdf"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><path class="f" d="M15 7h13l8 8v26H15z"/><path d="M28 7v8h8"/><path d="M19.5 22h11M19.5 27h11M19.5 32h7" opacity=".85"/><ellipse cx="25" cy="26" rx="21" ry="7" transform="rotate(-24 25 26)" stroke-dasharray="30 8 60 200" opacity=".85"/><circle class="w" cx="7.6" cy="33.5" r="1.8"/></svg></span><span class="tt"><b>PDF Tools</b><span>Merge, split, sign and shrink PDFs</span></span><span class="tg" aria-hidden="true">›</span></a><a class="tile" href="#convert" data-go="convert" id="tile-convert"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="f" cx="24" cy="24" r="9" stroke="none" opacity=".8"/><path d="M37 19A14 14 0 0 0 12.5 16"/><path d="M12.5 10v6.5H19"/><path d="M11 29a14 14 0 0 0 24.5 3"/><path d="M35.5 38v-6.5H29"/><path class="w" d="M24 18.5l1.3 4.2 4.2 1.3-4.2 1.3L24 29.5l-1.3-4.2-4.2-1.3 4.2-1.3z"/></svg></span><span class="tt"><b>Convert</b><span>Change format, resize and shrink photos</span></span><span class="tg" aria-hidden="true">›</span></a></div><div class="grp-t"><h3>PROTECT</h3><a class="tile" href="#lock" data-go="lock" id="tile-lock"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="24" cy="31" rx="21" ry="6" transform="rotate(-18 24 31)" stroke-dasharray="44 10 200" opacity=".6"/><path d="M17 21v-5a7 7 0 0 1 14 0v5"/><rect class="f" x="12" y="21" width="24" height="19" rx="5"/><circle class="w" cx="24" cy="29" r="2.6"/><path d="M24 31.5v3.5" stroke-width="2.4"/></svg></span><span class="tt"><b>Lock</b><span>Password-protect files with AES&#8209;256</span></span><span class="tg" aria-hidden="true">›</span></a><a class="tile" href="#pass" data-go="pass" id="tile-pass"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><rect class="f" x="5.5" y="16" width="37" height="17" rx="6"/><path class="w" d="M13 21l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/><path class="w" d="M21 21l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/><path class="w" d="M29 21l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z" opacity=".8"/><path d="M36.5 20.5v8" opacity=".9"/><path class="w" d="M38 6.5l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></svg></span><span class="tt"><b>Passwords</b><span>Strong passwords and passphrases</span></span><span class="tg" aria-hidden="true">›</span></a></div><div class="grp-t"><h3>SHARE</h3><a class="tile" href="#qr" data-go="qr" id="tile-qr"><span class="ti"><svg viewBox="0 0 48 48" aria-hidden="true"><rect class="f" x="7" y="7" width="13" height="13" rx="3"/><rect class="f" x="28" y="7" width="13" height="13" rx="3"/><rect class="f" x="7" y="28" width="13" height="13" rx="3"/><rect class="w" x="11.5" y="11.5" width="4" height="4" rx="1"/><rect class="w" x="32.5" y="11.5" width="4" height="4" rx="1"/><rect class="w" x="11.5" y="32.5" width="4" height="4" rx="1"/><path d="M28 28h4v4M36 28h5M41 34v7h-5M28 37v4" opacity=".85"/><path d="M4 24h40" stroke="#fff" stroke-width="1.6" opacity=".9" class="scan"/></svg></span><span class="tt"><b>QR Codes</b><span>Make codes and check where they lead</span></span><span class="tg" aria-hidden="true">›</span></a></div></div>
+      <p class="dropnote">Tip: drop a file anywhere on this page to scan it.</p>
+    </section>
+    <div data-tab="clean">
+    <ol class="steps"><li id="s1" class="on"><b>01</b>LOAD</li><span class="sep"></span><li id="s2"><b>02</b>SCAN</li><span class="sep"></span><li id="s3"><b>03</b>CLEAN</li></ol>
+    <div id="pickbox">
+      
+      <h2>DROP FILES TO SCAN</h2>
+      <p>Detects AI-generation markers, Content Credentials and hidden personal data, then saves a clean copy. Your originals are never changed.</p>
+      <button class="primary" id="pick" disabled>STARTING…</button>
+      <input type="file" id="file" multiple hidden accept="image/*,video/*,audio/mpeg,.mp3,.gif,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.mp4,.mov,.m4v,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <div class="types">JPG · PNG · WEBP · GIF · HEIC · AVIF · MP4 · MOV · MP3 · PDF · DOCX</div>
+      <div id="status" role="status"></div>
+    </div>
+    </div>
+  </div>
+</header>
+
+<style>
+#listwrap{padding:20px 0 6px}
+#listwrap[hidden]{display:none}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar h3{margin:0;flex:1;font:700 15px var(--disp);letter-spacing:.1em;color:var(--c)}
+.ghost{background:rgba(12,18,36,.6);border:1px solid var(--line);color:var(--ink);min-height:44px;padding:0 16px;border-radius:3px;font:14px var(--mono);letter-spacing:.06em}
+.ghost:hover{border-color:var(--c);color:var(--c)}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13.5px;color:var(--muted);margin-bottom:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;margin-bottom:10px;overflow:hidden;backdrop-filter:blur(3px);transition:border-color .2s}
+.card:hover{border-color:rgba(54,226,255,.32)}
+.head{display:flex;gap:12px;padding:14px 16px}
+.ico{width:44px;height:44px;border-radius:3px;border:1px solid rgba(54,226,255,.3);background:var(--cs);color:var(--c);display:grid;place-items:center;font:700 10px var(--disp);letter-spacing:.06em;flex:none}
+.meta{flex:1}
+.fname{font-weight:600;font-size:16.5px;overflow-wrap:anywhere}
+.fsub{font:13px var(--mono);color:var(--muted)}
+.pills,.orow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:7px}
+.orow{font:13px var(--mono);color:var(--muted)}
+.pill,.oc{font:12px var(--mono);letter-spacing:.04em;padding:2px 9px;border-radius:2px;white-space:nowrap;border:1px solid}
+.high{background:rgba(255,92,124,.12);color:var(--r);border-color:rgba(255,92,124,.4)}
+.medium{background:rgba(255,181,71,.11);color:var(--a);border-color:rgba(255,181,71,.38)}
+.low,.info{background:rgba(141,152,189,.1);color:#b3bcdc;border-color:rgba(141,152,189,.3)}
+.ok{background:var(--cs);color:var(--c);border-color:rgba(54,226,255,.4)}
+.oc{background:transparent;border-color:currentColor}
+.k-ai{color:var(--m);text-shadow:0 0 10px rgba(255,79,216,.45)}.k-credentials{color:var(--c)}.k-camera{color:#8fb2ff}.k-edit{color:var(--a)}.k-info,.k-none{color:#a6afcf}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:0 16px 16px}
+.acts .primary{flex:0 1 250px;min-width:180px}
+.acts .ghost{flex:0 1 auto}
+.x{background:none;border:0;color:var(--muted);font-size:24px;line-height:1;width:44px;height:44px;margin:-8px -10px 0 0;flex:none}
+.x:hover{color:var(--r)}
+.tog{display:block;background:none;border:0;color:var(--muted);font:13px var(--mono);letter-spacing:.06em;padding:8px 0 0;text-decoration:underline;text-underline-offset:3px}
+.tog:hover{color:var(--c)}
+.det{border-top:1px solid var(--line);padding:6px 16px 16px;background:rgba(3,6,14,.4)}
+.grp{font:700 11.5px var(--disp);letter-spacing:.14em;text-transform:uppercase;color:var(--b);margin:16px 0 4px}
+.grp::before{content:"// ";color:var(--muted)}
+.row{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:baseline;padding:7px 0;border-bottom:1px solid rgba(120,160,255,.08)}
+.row:last-child{border-bottom:0}
+.k{color:var(--muted);font:13.5px var(--mono);flex:0 1 36%}
+.v{flex:1 1 50%;font-size:15px;overflow-wrap:anywhere}
+.notes{margin:12px 0 0;padding:0;list-style:none;font-size:14px;color:var(--muted)}
+.notes li{padding-left:18px;position:relative;margin:4px 0}
+.notes li::before{content:"›";position:absolute;left:4px;color:var(--c)}
+.res{margin:0 16px 16px;padding:11px 13px;border-radius:3px;font:14px var(--mono);background:var(--cs);border:1px solid rgba(54,226,255,.38);color:var(--c)}
+.res.bad{background:rgba(255,92,124,.1);border-color:rgba(255,92,124,.4);color:var(--r)}
+.org{margin-top:14px;padding:12px 14px;border-radius:4px;border:1px solid rgba(255,79,216,.22);background:var(--panel2);box-shadow:inset 0 0 30px rgba(255,79,216,.04)}
+.org h4{margin:0 0 6px;font:700 13px var(--disp);letter-spacing:.14em;color:var(--m)}
+.sig{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(120,160,255,.08);align-items:baseline}
+.sig:last-of-type{border-bottom:0}
+.sig .oc{flex:none;min-width:96px;text-align:center}
+.sig div{font-size:15px}.sig small{display:block;color:var(--muted);font:12.5px var(--mono)}
+.caveat{font-size:13px;color:var(--muted);margin:8px 0 0}
+.prog{height:3px;background:rgba(54,226,255,.08)}.prog i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--c),var(--m));box-shadow:0 0 10px var(--c);animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{margin-left:-30%}100%{margin-left:100%}}
+#upd{position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom));margin:0 auto;max-width:460px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 12px 12px 16px;border-radius:4px;border:1px solid rgba(54,226,255,.55);background:#0a1226;box-shadow:0 0 0 100vmax rgba(2,4,10,0),0 0 30px rgba(54,226,255,.3),0 10px 30px rgba(0,0,0,.6);font:13px var(--mono);letter-spacing:.06em;color:var(--ink)}
+#upd span{flex:1 1 auto}
+#upd button{flex:none;white-space:nowrap;min-height:40px;padding:0 18px;font-size:12px}
+
+/* Slow "breathing" glow on the main action buttons (off when reduced motion is on) */
+@keyframes breathe{0%,100%{box-shadow:0 0 14px rgba(54,226,255,.28),0 0 0 rgba(111,141,255,0);transform:scale(1)}50%{box-shadow:0 0 30px rgba(54,226,255,.65),0 0 60px rgba(111,141,255,.3);transform:scale(1.025)}}
+#pick:not(:disabled),.acts .primary:not(:disabled){animation:breathe 3.2s ease-in-out infinite;will-change:transform,box-shadow}
+#pick:not(:disabled):hover,.acts .primary:not(:disabled):hover{animation-play-state:paused}
+
+.donate{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:3px;border:1px solid rgba(255,79,216,.55);background:rgba(255,79,216,.1);color:#ffd3f5;font:700 12.5px var(--disp);letter-spacing:.12em;box-shadow:0 0 16px rgba(255,79,216,.18)}
+.donate:hover{background:rgba(255,79,216,.18);box-shadow:0 0 24px rgba(255,79,216,.35)}
+.donate b{color:var(--m);font-size:14px}
+dialog#dlg{max-width:min(560px,calc(100vw - 24px));width:100%;max-height:calc((100dvh - 24px) / var(--z,1));padding:0;border:1px solid rgba(255,79,216,.4);border-radius:6px;background:#0a0f1f;color:var(--ink);box-shadow:0 0 60px rgba(255,79,216,.18),0 20px 60px rgba(0,0,0,.6)}
+dialog#dlg::backdrop{background:rgba(2,4,10,.86)}
+.dh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#0a0f1f;z-index:1}
+.dh h2{margin:0;flex:1;font:700 15px var(--disp);letter-spacing:.12em;color:var(--m)}
+.db{padding:14px 18px 18px}
+.db>p{margin:0 0 12px;color:var(--muted);font-size:14.5px}
+.coin{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.coin .qr{background:#fff;border-radius:4px;padding:6px;line-height:0}
+.coin .qr svg{width:100%;height:auto;display:block}
+.coin h3{margin:0;font:700 14px var(--disp);letter-spacing:.08em}
+.coin .net{font:12.5px var(--mono);color:var(--a);margin:2px 0 6px}
+.coin code{display:block;font:13.5px var(--mono);color:var(--ink);overflow-wrap:anywhere;background:rgba(54,226,255,.06);border:1px solid var(--line);border-radius:3px;padding:7px 9px;user-select:all}
+.coin .ghost{margin-top:8px;min-height:38px;font-size:12.5px}
+.warn{margin:12px 0 0;font-size:13px;color:var(--muted)}
+@media (max-width:420px){.coin{grid-template-columns:96px 1fr;gap:10px}}
+
+</style>
+<main class="wrap" data-tab="clean">
+  <section id="listwrap" hidden>
+    <div class="bar"><h3 id="count">FILES</h3>
+      <button class="ghost" id="clear">CLEAR</button>
+      <button class="primary" id="cleanall" hidden>CLEAN ALL</button>
+      <button class="primary" id="saveall" hidden>SAVE ALL (.ZIP)</button>
+    </div>
+    <div class="legend"><span><span class="pill high">Location</span> where it was made</span><span><span class="pill medium">Identity</span> names, serials, owners</span><span><span class="pill low">Other</span> device, software, dates</span></div>
+    <div id="list"></div>
+  </section>
+</main>
+__TOOLS_HTML__
+
+<style>
+footer{padding:26px 0 44px;color:var(--muted);font-size:14.5px}
+footer .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+footer section{border:1px solid var(--line);background:rgba(12,18,36,.55);border-radius:4px;padding:14px 16px;backdrop-filter:blur(2px)}
+footer h4{margin:0 0 6px;font:700 12.5px var(--disp);letter-spacing:.14em;color:var(--c)}
+footer p{margin:0 0 6px}
+footer .wide{grid-column:1/-1}
+footer details.cando{border:1px solid var(--line);background:rgba(12,18,36,.55);border-radius:4px;backdrop-filter:blur(2px)}
+footer details.cando summary{list-style:none;cursor:pointer;padding:14px 16px;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;font:700 12.5px var(--disp);letter-spacing:.14em;color:var(--c)}
+footer details.cando summary::-webkit-details-marker{display:none}
+footer details.cando summary::after{content:"+";font:400 22px/1 var(--disp);color:var(--c);transition:transform .2s}
+footer details.cando[open] summary::after{transform:rotate(45deg)}
+footer details.cando summary:hover{background:rgba(54,226,255,.05)}
+footer details.cando ul.can{padding:0 16px 10px 34px}
+footer ul.can{margin:0;padding-left:18px}
+footer ul.can li{margin:0 0 6px}
+footer ul.can a{color:var(--c);text-decoration:none}
+footer ul.can a:hover{text-decoration:underline}
+#ver{margin-top:14px;font:12.5px var(--mono);letter-spacing:.06em}
+</style>
+<footer class="wrap">
+  <div class="grid">
+    <section data-tab="clean"><h4>AI DETECTION</h4><p>Lists what each file says about its origin: AI-generation labels and settings, Content Credentials (who signed it, which tool made or edited it), camera details and editing software.</p><p>Signals, not proof: markers can be removed or faked, signatures aren't verified, and invisible watermarks such as SynthID can't be read.</p></section>
+    <section data-tab="clean"><h4>CLEANING</h4><p>Removes GPS, camera serials, names, dates, XMP, IPTC, Content Credentials and AI tags from photos, GIFs and videos, extra data tracks from videos, song tags, comments and cover art from MP3s, and author info, comments and tracked changes from PDF and Word files. Pictures, video and audio are copied exactly, never re-compressed.</p><p>It never changes what you can see (faces, text, signatures, watermarks): use Redact for that.</p><p id="savenote">On phones, HEIC files are saved inside a .zip and .mov videos as .mp4.</p></section>
+    <section data-tab="redact" hidden><h4>HOW IT WORKS</h4><p>The parts you cover are permanently replaced in the saved copy: nobody can remove the black box, blur or pixels to see what was underneath. Your original photo is never changed.</p><p>Black out is safest for text and numbers. Heavy blur or pixelation hides faces well, but small text can sometimes be guessed.</p></section>
+    <section data-tab="redact" hidden><h4>THE SAVED PHOTO</h4><p>Saved at full size as a new photo with no hidden data: no GPS location, camera details, dates or AI tags. iPhone HEIC photos are saved as JPG.</p></section>
+    <section data-tab="pdf" hidden><h4>WHAT YOU CAN DO</h4><p>Merge PDFs and photos, reorder, rotate, delete or extract pages, split into single pages, sign or add text such as your name or the date, and shrink big scans. Tap a page to see it large, exactly as it will be saved.</p></section>
+    <section data-tab="pdf" hidden><h4>GOOD TO KNOW</h4><p>A drawn signature is a picture on the page, not a certified digital signature, and changing a PDF that already has one breaks it. Saved PDFs don't keep the document's author or title details.</p><p>Shrink turns pages into pictures, so text can't be selected afterwards. PDFs that need a password to open must have it removed first; PDFs that only block editing can be used, and the saved copy doesn't keep that block.</p></section>
+    <section data-tab="scanner" hidden><h4>HOW IT WORKS</h4><p>Take or choose a photo of a page. The app finds the page edges, straightens it as if it were scanned flat, and evens out shadows so the paper comes out white and the text crisp. Add as many pages as you like, then save one PDF or JPGs.</p></section>
+    <section data-tab="scanner" hidden><h4>GOOD TO KNOW</h4><p>Photos are processed on this device and never uploaded. Saved scans carry no hidden data: no location, camera details or dates. For the best result, lay the page on a darker surface in even light, and fill most of the photo with it.</p></section>
+    <section data-tab="lock" hidden><h4>HOW IT'S PROTECTED</h4><p>Files are encrypted with AES-256. Your password is strengthened with 600,000 rounds of PBKDF2, which makes guessing it very slow. Without the password the file can't be opened, and there is no way to recover a forgotten password.</p></section>
+    <section data-tab="lock" hidden><h4>SENDING IT</h4><p>The self-opening file opens in any browser on a computer or Android, without this app. On iPhone, send the .locked file and open it with this app. Send the password a different way than the file.</p><p>The file's name still shows the original name (report.pdf.locked): rename it before sending if the name itself is private.</p></section>
+    <section data-tab="convert" hidden><h4>WHAT IT DOES</h4><p>Turns photos, including iPhone HEIC, into JPG, PNG or WebP. Resize them by their longest side, or to an exact size for banners, posts and headers (crop to fill, fit inside or stretch). Or squeeze them under a file size you choose for forms and email limits. Several at once come back as one ZIP.</p></section>
+    <section data-tab="convert" hidden><h4>GOOD TO KNOW</h4><p>Converting redraws the picture, so some quality can be lost (unlike Scan &amp; Clean, which copies it exactly). Hidden data such as GPS and camera details is not carried over. JPG has no transparency, so see-through areas become white.</p></section>
+    <section data-tab="qr" hidden><h4>MAKING CODES</h4><p>Codes for links, Wi-Fi, contacts, email, phone, text messages and crypto payments. The code holds your details directly: no tracking link or outside service is involved, and it never expires.</p></section>
+    <section data-tab="qr" hidden><h4>CHECKING CODES</h4><p>Read a code from a photo or the camera and see where it really leads before opening it, with warnings for common tricks: shortened links, look-alike names, hidden real addresses and insecure pages.</p><p>The warnings are hints, not a guarantee: a link with no warnings can still be a scam, so check the site name.</p></section>
+    <section data-tab="pass" hidden><h4>HOW THEY'RE MADE</h4><p>Passwords come from your device's secure random generator. Passphrases are random words from the EFF word list (7,772 words): six words (the default) is very strong and easier to type and remember than random characters.</p></section>
+    <section data-tab="pass" hidden><h4>THE STRENGTH CHECK</h4><p>Estimates how long a password would take to crack, and spots common words, names, dates and keyboard patterns. Nothing you type is sent or saved. Use a different password for every account.</p></section>
+    <section><h4>PRIVATE BY DESIGN</h4><p>Every tool runs entirely inside this page. It makes no internet connections at all, so your files, photos and passwords never leave your device.</p></section>
+  </div>
+  <p style="margin:14px 0 0"><button class="donate" id="donate2" type="button"><b>♦</b>SUPPORT THIS PROJECT</button></p>
+  <p class="src"><a href="https://github.com/jozisec/cloak-source" target="_blank" rel="noopener noreferrer">Source code · free software under GPL-3.0</a></p>
+  <p id="ver"></p>
+</footer>
+
+
+<dialog id="dlg" aria-labelledby="dlgt">
+  <div class="dh"><h2 id="dlgt">SUPPORT THIS PROJECT</h2><button class="x" id="dlgx" type="button" aria-label="Close">×</button></div>
+  <div class="db">
+    <p>JoziSec Cloak is free and private. If it helped you, you can send a crypto donation to one of these addresses. Thank you!</p>
+    <div id="coins"></div>
+    <p class="warn">Send only the coin shown, on the network shown. Crypto payments can't be reversed, so check the address after pasting it.</p>
+  </div>
+</dialog>
+<style>__THEME_CSS__</style>
+__VEMBED__
+<script>__QRLIB__</script>
+<script>__MEMFS__</script>
+<script>__WASMEXEC__</script>
+<script>
+{
+const WASM_GZ_B64 = "__WASM__";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const size = (n) => n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + " GB" : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B";
+const extOf = (n) => { const m = /\.([^.]+)$/.exec(n); return m ? m[1].toLowerCase() : ""; };
+const RISK = { high: "Location", medium: "Identity", low: "Other", info: "Technical" };
+const files = new Map();
+let seq = 0, E = null, downloads = null, dlChecked = false;
+
+// Background: a faint, slow code rain (cyan and blue glyphs, the odd magenta one). Paused when the tab is hidden or a dialog is open; still if reduced motion is on.
+(function () {
+  const c = $("#rain"), x = c.getContext("2d");
+  const glyphs = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789ABCDEF<>/{}=+*";
+  const fs = 16; let cols = 0, drops = [], w = 0, h = 0;
+  function sizeIt() { w = c.width = Math.ceil(innerWidth / 1.5); h = c.height = Math.ceil(innerHeight / 1.5); cols = Math.ceil(w / fs); drops = Array.from({ length: cols }, () => Math.random() * h / fs); x.clearRect(0, 0, w, h); }
+  function frame() {
+    x.globalCompositeOperation = "destination-out"; x.fillStyle = "rgba(0,0,0,.12)"; x.fillRect(0, 0, w, h); x.globalCompositeOperation = "source-over";
+    x.font = fs + "px 'Share Tech Mono',monospace";
+    for (let i = 0; i < cols; i++) {
+      if (i % 2) continue;  // every other column: sparser, calmer
+      const ch = glyphs[(Math.random() * glyphs.length) | 0], y = drops[i] * fs, r = Math.random();
+      x.fillStyle = r < .03 ? "#e7ecff" : r < .05 ? "#ff4fd8" : i % 3 ? "#36e2ff" : "#6f8dff";
+      x.fillText(ch, i * fs, y);
+      if (y > h && Math.random() > .975) drops[i] = 0; else drops[i] += 1;
+    }
+  }
+  sizeIt(); addEventListener("resize", sizeIt);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { for (let i = 0; i < 120; i++) frame(); return; }
+  let last = 0; (function loop(t) { requestAnimationFrame(loop); if (t - last < 95 || document.hidden || document.querySelector("dialog[open]")) return; last = t; frame(); })(0);
+})();
+
+
+// Donations (crypto). Addresses and QR codes are built into the page: no services, no network use.
+const COINS = [
+  { name: "Bitcoin", sym: "BTC", net: "Bitcoin network", addr: "bc1qygkv9fgf2g9s09nqykhxy8vej7akxgv74z4fa8" },
+  { name: "Ethereum", sym: "ETH", net: "Ethereum network (ETH, or USDC/USDT on Ethereum)", addr: "0xed11514d7ad8f51398bde5f435a8b89b01aaf1f9" },
+  { name: "Solana", sym: "SOL", net: "Solana network", addr: "5RBtxPPoEU1ocseyDfqSNaoAUZjx5L5JdV4eNw7Hb81C" },
+];
+function qrSvg(text) {
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 2; let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#05070e"/></svg>`;
+}
+function renderCoins() {
+  $("#coins").innerHTML = COINS.map((c, i) => `<div class="coin"><div class="qr">${qrSvg(c.addr)}</div>
+    <div><h3>${esc(c.name)} · ${esc(c.sym)}</h3><div class="net">${esc(c.net)}</div><code>${esc(c.addr)}</code>
+    <button class="ghost" type="button" data-copy="${i}">COPY ADDRESS</button></div></div>`).join("");
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  const ta = document.createElement("textarea"); ta.value = t; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) {} ta.remove(); return ok;
+}
+function openDonate() { if (!$("#coins").firstChild) renderCoins(); const d = $("#dlg"); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+$("#donate2").onclick = openDonate;
+$("#dlgx").onclick = () => $("#dlg").close ? $("#dlg").close() : $("#dlg").removeAttribute("open");
+$("#dlg").addEventListener("click", (e) => { if (e.target === $("#dlg")) $("#dlg").close(); });
+$("#coins").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  const ok = await copyText(COINS[+b.dataset.copy].addr);
+  b.textContent = ok ? "COPIED ✓" : "SELECT AND COPY ABOVE"; setTimeout(() => (b.textContent = "COPY ADDRESS"), 2000);
+});
+
+// Opened as a file (no Claude around it): save with ordinary browser downloads.
+const LOCAL = !(window.claude && window.claude.use);
+const localSave = { save: async ({ filename, data }) => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data); a.download = filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+  return { status: "saved" };
+} };
+(LOCAL ? Promise.resolve(localSave) : window.claude.use("downloads"))
+  .then((d) => { downloads = d; dlChecked = true; renderAll(); }).catch(() => { dlChecked = true; renderAll(); });
+if (LOCAL) $("#savenote").hidden = true;
+
+function counts(fields) { const c = { high: 0, medium: 0, low: 0, info: 0 }; for (const f of fields || []) c[f.risk]++; return c; }
+function sensitive(fields) { const c = counts(fields); return c.high + c.medium + c.low; }
+function pills(fields) {
+  const c = counts(fields); let h = "";
+  if (c.high) h += `<span class="pill high">${c.high} location</span>`;
+  if (c.medium) h += `<span class="pill medium">${c.medium} identity</span>`;
+  if (c.low) h += `<span class="pill low">${c.low} other</span>`;
+  return h || `<span class="pill ok">No hidden data found</span>`;
+}
+const OKIND = { ai: "AI", credentials: "Credentials", camera: "Camera", edit: "Editing", info: "Info" };
+function chipKind(t) { return /^AI/.test(t) ? "ai" : /Credentials/.test(t) ? "credentials" : /Camera/.test(t) ? "camera" : /Editing/.test(t) ? "edit" : "none"; }
+function originRow(o) {
+  if (!o || !o.summary) return "";
+  return `<div class="orow">ORIGIN ${o.summary.map((t) => `<span class="oc k-${chipKind(t)}">${esc(t)}</span>`).join("")}</div>`;
+}
+function originBox(o) {
+  if (!o || !o.signals) return "";
+  return `<div class="org"><h4>WHERE IT CAME FROM</h4>${o.signals.map((g) =>
+    `<div class="sig"><span class="oc k-${esc(g.kind)}">${OKIND[g.kind] || "Info"}</span><div>${esc(g.text)}<small>${esc(g.source)}</small></div></div>`).join("")}
+    <p class="caveat">Signals, not proof: markers can be removed or faked, signatures aren't verified here, and invisible watermarks such as SynthID can't be checked.</p></div>`;
+}
+function details(st) {
+  const r = st.report, groups = new Map();
+  for (const f of r.fields) { if (f.risk === "info" && !st.tech) continue; if (!groups.has(f.group)) groups.set(f.group, []); groups.get(f.group).push(f); }
+  const keys = [...groups.keys()].sort((a, b) => (b === "Location") - (a === "Location"));
+  let h = keys.map((g) => `<div class="grp">${esc(g)}</div>` + groups.get(g).map((f) =>
+    `<div class="row"><span class="k">${esc(f.name)}</span><span class="v">${esc(f.value)}</span><span class="pill ${f.risk}">${RISK[f.risk]}</span></div>`).join("")).join("");
+  if (!h) h = `<p class="fsub" style="margin:12px 0 0">Nothing sensitive found.</p>`;
+  if (r.fields.some((f) => f.risk === "info")) h += `<button class="tog" data-a="tech">${st.tech ? "Hide technical fields" : "Show technical fields"}</button>`;
+  if (r.notes && r.notes.length) h += `<ul class="notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
+  return originBox(r.origin) + (r.fields.length ? `<div class="grp" style="color:var(--c)">HIDDEN DATA</div>` : "") + h;
+}
+function saveName(st) {
+  const ext = extOf(st.name), base = st.name.replace(/\.[^.]+$/, "") || "file";
+  if (LOCAL && ext) return { name: `${base}_clean.${ext}` };
+  if (["heic", "heif", "avif"].includes(ext)) return { name: `${base}_clean.zip`, zipInner: `${base}_clean.${ext}` };
+  if (ext === "mov" || ext === "m4v") return { name: `${base}_clean.mp4` };
+  const map = { jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp", gif: "gif", mp3: "mp3", mp4: "mp4", pdf: "pdf", docx: "docx" };
+  const kind = st.report && st.report.kind || "";
+  const fallback = kind.startsWith("JPEG") ? "jpg" : kind.startsWith("PNG") ? "png" : kind.startsWith("WebP") ? "webp" : kind.startsWith("GIF") ? "gif" : kind.startsWith("MP3") ? "mp3" : kind.startsWith("PDF") ? "pdf" : kind.startsWith("Word") ? "docx" : kind.startsWith("HEIC") || kind.startsWith("AVIF") ? "zip" : "mp4";
+  return { name: `${base}_clean.${map[ext] || fallback}` };
+}
+function render(st) {
+  let el = document.getElementById("c" + st.key);
+  if (!el) { el = document.createElement("article"); el.className = "card"; el.id = "c" + st.key; $("#list").appendChild(el); }
+  const r = st.report;
+  const sub = r ? `${esc(r.kind)} · ${size(r.size)}` : "SCANNING…";
+  let acts = "";
+  if (r && r.supported && !r.error) {
+    if (st.busy) acts = `<button class="primary" disabled>${esc(st.busy)}</button>`;
+    else if (!st.after) acts = `<button class="primary" data-a="clean">REMOVE HIDDEN DATA</button>`;
+    else if (dlChecked && !downloads) acts = "";
+    else acts = (canPick ? `<button class="primary" data-a="saveto">SAVE TO…</button>`
+      : `<button class="primary" data-a="save" ${dlChecked ? "" : "disabled"}>SAVE CLEAN COPY</button>`) + (canShareFiles ? `<button class="ghost" data-a="share">SHARE</button>` : "");
+  }
+  let res = "";
+  if (st.after) {
+    const left = sensitive(st.after.fields), removed = sensitive(r.fields) - left;
+    res = left === 0
+      ? `<div class="res">✓ Clean copy ready (${size(st.after.size)}). ${removed > 0 ? removed + " item" + (removed === 1 ? "" : "s") + " removed. " : ""}Rescanned: nothing hidden is left.${dlChecked && !downloads ? " Saving isn't available in this view." : ""}</div>`
+      : `<div class="res bad">Clean copy ready, but ${left} item${left === 1 ? "" : "s"} could not be removed: ${esc(st.after.fields.filter((f) => f.risk !== "info").map((f) => f.name).join(", "))}</div>`;
+  }
+  if (st.err) res += `<div class="res bad">${esc(st.err)}</div>`;
+  if (st.saved) res += `<div class="res">Saved as ${esc(st.saved)}.</div>`;
+  el.innerHTML = `${!r || st.busy ? '<div class="prog"><i></i></div>' : ""}
+    <div class="head"><div class="ico">${esc(extOf(st.name).toUpperCase().slice(0, 4) || "FILE")}</div>
+      <div class="meta"><div class="fname">${esc(st.name)}</div><div class="fsub">${sub}</div>
+        ${r && !r.error ? `<div class="pills">${pills(r.fields)}</div>${originRow(r.origin)}<button class="tog" data-a="open">${st.open ? "Hide details" : "Show details"}</button>` : ""}
+      </div><button class="x" data-a="remove" aria-label="Remove ${esc(st.name)} from the list">×</button></div>
+    ${r && r.error ? `<div class="res bad">${esc(r.error)}</div>` : ""}
+    ${r && !r.error && st.open ? `<div class="det">${details(st)}</div>` : ""}
+    ${acts ? `<div class="acts">${acts}</div>` : ""}${res}`;
+  bar();
+}
+function renderAll() { for (const st of files.values()) render(st); bar(); }
+function bar() {
+  const all = [...files.values()], ok = all.filter((s) => s.report && s.report.supported && !s.report.error), done = ok.filter((s) => s.after);
+  $("#listwrap").hidden = all.length === 0;
+  $("#count").textContent = all.length === 1 ? "1 FILE" : all.length + " FILES";
+  $("#cleanall").hidden = !(ok.length > 1 && done.length < ok.length);
+  $("#saveall").hidden = !(done.length > 1 && downloads);
+  $("#s2").classList.toggle("on", all.length > 0);
+  $("#s3").classList.toggle("on", done.length > 0);
+}
+
+async function addFile(file) {
+  const st = { key: ++seq, name: file.name || "file", report: null };
+  st.in = `/in/${st.key}`; st.out = `/out/${st.key}`;
+  files.set(st.key, st); render(st);
+  MemFS.putBlob(st.in, file);
+  try {
+    st.report = JSON.parse(await E.inspect(st.in, st.name));
+    st.open = files.size === 1;
+    if (file.size > 600 * 1024 * 1024) st.report.notes.push("This is a large file. A browser may run out of memory cleaning it, especially on a phone.");
+  } catch (e) { st.report = { name: st.name, kind: "", size: file.size, fields: [], notes: [], error: "Could not read this file." }; }
+  render(st);
+}
+// Bring a card back into view: after cleaning, the details close and the card shrinks,
+// which can leave the page scrolled below it (mostly on phones).
+function showTop(el) {
+  if (!el || el.hidden) return;
+  window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - 12), behavior: "smooth" });
+}
+function showCard(el) {
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (r.top >= 0 && r.bottom <= window.innerHeight) return;
+  window.scrollTo({ top: Math.max(0, r.top + window.scrollY - 12), behavior: "smooth" });
+}
+async function clean(st, focus) {
+  st.busy = "CLEANING…"; st.err = null; render(st);
+  try {
+    await E.clean(st.in, st.out);
+    st.after = JSON.parse(await E.inspect(st.out, st.name));
+    st.open = false;
+  } catch (e) { st.err = "Could not clean: " + (e && e.message || e); MemFS.remove(st.out); }
+  st.busy = null; render(st);
+  if (focus) showCard(document.getElementById("c" + st.key));
+}
+async function save(st) {
+  if (!downloads) return;
+  const sn = saveName(st);
+  let data;
+  if (sn.zipInner) {
+    await E.zip(`/out/${st.key}.zip`, JSON.stringify([[st.out, sn.zipInner]]));
+    data = new Blob([MemFS.get(`/out/${st.key}.zip`)]);
+    MemFS.remove(`/out/${st.key}.zip`);
+  } else data = new Blob([MemFS.get(st.out)]);
+  try {
+    await downloads.save({ filename: sn.name, data });
+    st.saved = sn.name; st.err = null;
+  } catch (e) {
+    const code = e && e.code;
+    st.err = code === "declined" ? null : code === "host_unavailable" ? "This app can't save files here. Open it in a browser to save."
+      : code === "rate_limited" ? "Another save is waiting for your answer. Try again in a moment." : "Saving failed (" + (code || "error") + ").";
+  }
+  render(st);
+}
+// Phones: share the clean copy straight to another app (or "Save to Photos" on iPhone).
+const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] })); } catch (e) { return false; } })();
+const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", avif: "image/avif", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/mp4", gif: "image/gif", mp3: "audio/mpeg", pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+async function shareOut(st) {
+  const name = st.name.replace(/(\.[^.]+)?$/, (m) => "_clean" + (m || ""));
+  const file = new File([MemFS.get(st.out)], name, { type: MIME[extOf(st.name)] || "application/octet-stream" });
+  try {
+    if (!navigator.canShare({ files: [file] })) throw new Error("This file type can't be shared here. Use Save instead.");
+    await navigator.share({ files: [file] });
+  } catch (e) { if (e && e.name !== "AbortError") { st.err = (e && e.message) || "Sharing failed."; render(st); } }
+}
+// "Save to…": let the user pick the folder (Chrome, Edge and other Chromium browsers; Brave behind a flag).
+const canPick = LOCAL && typeof window.showSaveFilePicker === "function";
+async function writeWithPicker(name, blob) {
+  const handle = await window.showSaveFilePicker({ suggestedName: name });
+  const w = await handle.createWritable();
+  await w.write(blob);
+  await w.close();
+  return handle.name || name;
+}
+async function saveTo(st) {
+  const name = saveName(st).name;
+  try { st.saved = await writeWithPicker(name, new Blob([MemFS.get(st.out)])); st.err = null; }
+  catch (e) {
+    if (!e || e.name !== "AbortError") { await save(st); if (st.saved) st.err = null, st.saved += " in Downloads (couldn't save to the chosen place)"; }
+  }
+  render(st);
+}
+async function saveAll() {
+  const done = [...files.values()].filter((s) => s.after), used = {};
+  const list = done.map((s) => { let n = s.name.replace(/(\.[^.]+)?$/, (m) => "_clean" + (m || "")); if (used[n]) n = n.replace(/(\.[^.]+)$/, `_${++used[n]}$1`); else used[n] = 1; return [s.out, n]; });
+  await E.zip("/out/all.zip", JSON.stringify(list));
+  const data = new Blob([MemFS.get("/out/all.zip")]); MemFS.remove("/out/all.zip");
+  if (canPick) { try { await writeWithPicker("cleaned_files.zip", data); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+  try { await downloads.save({ filename: "cleaned_files.zip", data }); } catch (e) {}
+}
+
+$("#list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const st = files.get(+b.closest(".card").id.slice(1)); if (!st) return;
+  const a = b.dataset.a;
+  if (a === "open") { st.open = !st.open; render(st); }
+  if (a === "tech") { st.tech = !st.tech; render(st); }
+  if (a === "clean") clean(st, true);
+  if (a === "save") save(st);
+  if (a === "saveto") saveTo(st);
+  if (a === "share") shareOut(st);
+  if (a === "remove") { MemFS.remove(st.in); MemFS.remove(st.out); files.delete(st.key); b.closest(".card").remove(); bar(); }
+});
+$("#cleanall").onclick = async () => { for (const st of files.values()) if (st.report && st.report.supported && !st.report.error && !st.after) await clean(st); showCard($("#listwrap")); };
+$("#saveall").onclick = saveAll;
+$("#clear").onclick = () => { for (const st of files.values()) { MemFS.remove(st.in); MemFS.remove(st.out); } files.clear(); $("#list").innerHTML = ""; bar(); };
+$("#pick").onclick = () => $("#file").click();
+$("#file").onchange = (e) => { for (const f of e.target.files) addFile(f); e.target.value = ""; requestAnimationFrame(() => showTop($("#listwrap"))); };
+const box = $("#pickbox");
+["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (tab === "clean") box.classList.add("over"); if (tab === "home") $(".home").classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" || !e.relatedTarget) { box.classList.remove("over"); $(".home").classList.remove("over"); } }));
+document.addEventListener("drop", (e) => { const fs = [...((e.dataTransfer && e.dataTransfer.files) || [])]; if (!fs.length) return; if (tab === "home") go("clean", "push"); if (tab !== "clean") { if (TOOL_DROP[tab]) TOOL_DROP[tab](fs); return; } if (E) { for (const f of fs) addFile(f); requestAnimationFrame(() => showTop($("#listwrap"))); } });
+
+__TOOLS_JS__
+go(location.hash.slice(1) || "home", "replace");
+
+// Start the engine (WebAssembly, built into this file).
+(async () => {
+  try {
+    const bin = Uint8Array.from(atob(WASM_GZ_B64), (c) => c.charCodeAt(0));
+    const wasm = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+    const go = new Go();
+    const ready = new Promise((r) => (window.onCloakReady = r));
+    const { instance } = await WebAssembly.instantiate(wasm, go.importObject);
+    go.run(instance);
+    await ready;
+    E = window.CloakEngine;
+    $("#pick").disabled = false; $("#pick").textContent = "CHOOSE FILES";
+    $("#ver").textContent = "JOZISEC CLOAK · v__APPVERSION__ · OFFLINE";
+  } catch (e) {
+    $("#pick").textContent = "COULDN'T START";
+    $("#status").textContent = "This browser couldn't start the engine (" + (e && e.message || e) + "). Try an up-to-date Chrome, Brave, Edge or Firefox.";
+  }
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jozisec.github.io/cloak/sitemap.xml

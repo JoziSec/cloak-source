@@ -1,0 +1,264 @@
+<!-- ===== REDACT ===== -->
+<section class="tool wrap" data-tab="redact" id="t-redact" hidden>
+  <div class="thead"><h2>REDACT</h2><p>Hide faces, number plates, screens and text in a photo. Saving also removes all hidden data from the photo.</p></div>
+  <div class="tbox" id="rd-empty">
+    <button class="primary" id="rd-pick" type="button">CHOOSE PHOTO</button>
+    <input type="file" id="rd-file" accept="image/*,.heic,.heif" hidden>
+    <p class="hint">JPG · PNG · WEBP · HEIC · or drop a photo here</p>
+  </div>
+  <div id="rd-work" hidden>
+    <div class="tbar">
+      <div class="seg" id="rd-mode" role="group" aria-label="Effect">
+        <button type="button" data-mode="black" class="on">BLACK OUT</button><button type="button" data-mode="pixel">PIXELATE</button><button type="button" data-mode="blur">BLUR</button>
+      </div>
+      <div class="seg" id="rd-shape" role="group" aria-label="Shape">
+        <button type="button" data-shape="rect" class="on" title="Rectangle">▭ RECTANGLE</button><button type="button" data-shape="square" title="Square">■ SQUARE</button><button type="button" data-shape="oval" title="Oval">⬭ OVAL</button><button type="button" data-shape="circle" title="Circle">● CIRCLE</button><button type="button" data-shape="free" title="Draw freehand around it">✎ FREEHAND</button>
+      </div>
+      <button class="ghost" id="rd-del" type="button" disabled>DELETE SHAPE</button>
+      <button class="ghost" id="rd-undo" type="button">UNDO</button>
+      <button class="ghost" id="rd-clear" type="button">CLEAR</button>
+      <button class="ghost" id="rd-new" type="button">NEW PHOTO</button>
+    </div>
+
+    <div class="stage"><canvas id="rd-canvas"></canvas></div>
+    <div class="tbar end"><span class="hint" id="rd-info"></span><span id="rd-save"></span></div>
+    <p class="hint" id="rd-help" style="margin-top:10px">Pick an effect and a shape, then drag over anything you want to hide. With FREEHAND, draw around it with your finger or mouse: the outline closes itself. Tap a shape afterwards to move it, resize it from its corners, or change its effect or shape. To scroll the page, touch outside the photo. Black out is the safest for text and numbers; oval and circle suit faces.</p>
+  </div>
+</section>
+
+<!-- ===== PDF ===== -->
+<section class="tool wrap" data-tab="pdf" id="t-pdf" hidden>
+  <div class="thead"><h2>PDF TOOLS</h2><p>Merge, reorder, rotate, delete and extract pages, split, turn photos into a PDF, sign and shrink. Your documents never leave this device.</p></div>
+  <div class="tbox">
+    <button class="primary" id="pd-pick" type="button">ADD PDFs OR PHOTOS</button>
+    <input type="file" id="pd-file" accept="application/pdf,.pdf,image/*,.heic,.heif" multiple hidden>
+    <p class="hint">Add several to merge them · drop files here</p>
+    <p class="hint" id="pd-status" role="status"></p>
+  </div>
+  <div id="pd-work" hidden>
+    <div class="tbar">
+      <span class="hint" id="pd-count"></span>
+      <button class="ghost" id="pd-selall" type="button">SELECT ALL</button>
+      <button class="ghost" id="pd-clear" type="button">CLEAR</button>
+    </div>
+    <p class="hint">Tap a page to see it large. What you add shows on the page as it will be saved.</p>
+    <div class="pages" id="pd-pages"></div>
+    <div class="actions">
+      <button class="primary" id="pd-save" type="button">SAVE AS ONE PDF</button>
+      <button class="ghost" id="pd-extract" type="button">EXTRACT SELECTED</button>
+      <button class="ghost" id="pd-split" type="button">SPLIT INTO PAGES (.ZIP)</button>
+      <button class="ghost" id="pd-sign" type="button">SIGN / ADD TEXT</button>
+      <button class="ghost" id="pd-shrink" type="button">SHRINK</button>
+    </div>
+    <div id="pd-shrinkopts" class="panel" hidden>
+      <p>Shrinking turns each page into a picture, so text can no longer be selected or searched. Pick a quality:</p>
+      <div class="seg" role="group" aria-label="Quality"><button type="button" data-q="small">SMALLEST</button><button type="button" data-q="mid" class="on">BALANCED</button><button type="button" data-q="sharp">SHARP</button></div>
+      <button class="primary" id="pd-shrinkgo" type="button">SHRINK AND SAVE</button>
+    </div>
+    <div id="pd-out" class="result" hidden></div>
+  </div>
+</section>
+
+<!-- signature dialog -->
+<dialog id="pvdlg" class="tdlg wide" aria-labelledby="pv-title">
+  <div class="dh"><h2 id="pv-title">PAGE</h2><button class="x" id="pvx" type="button" aria-label="Close">×</button></div>
+  <div class="db">
+    <div class="pvstage"><canvas id="pv-cv"></canvas></div>
+    <div class="tbar pvbar"><button class="ghost" id="pv-prev" type="button" aria-label="Previous page">◀ PREV</button><span class="hint" id="pv-info"></span><button class="ghost" id="pv-next" type="button" aria-label="Next page">NEXT ▶</button></div>
+    <div class="tbar"><button class="primary" id="pv-sign" type="button">SIGN / ADD TEXT HERE</button><button class="ghost" id="pv-undo" type="button" hidden>REMOVE LAST ADDED</button></div>
+  </div>
+</dialog>
+<dialog id="sigdlg" class="tdlg" aria-labelledby="sigt">
+  <div class="dh"><h2 id="sigt">SIGN / ADD TEXT</h2><button class="x" id="sigx" type="button" aria-label="Close">×</button></div>
+  <div class="db">
+    <div id="sig-step1">
+      <div class="seg big" id="sig-kind"><button type="button" class="on" data-k="draw">DRAW SIGNATURE</button><button type="button" data-k="text">TYPE TEXT</button></div>
+      <div id="sig-drawp">
+        <p>Draw your signature with a finger, pen or mouse:</p>
+        <canvas id="sig-pad" width="1200" height="400"></canvas>
+        <div class="tbar"><span class="hint">Pen:</span><div class="seg" id="sig-thick"><button type="button" data-w="4">THIN</button><button type="button" class="on" data-w="8">MEDIUM</button><button type="button" data-w="14">THICK</button></div></div>
+      </div>
+      <div id="sig-textp" hidden>
+        <label class="fld"><span>TEXT</span><input type="text" id="sig-text" maxlength="200" autocomplete="off" placeholder="e.g. your name, a date, initials"></label>
+        <div class="tbar"><button class="ghost" id="sig-date" type="button">TODAY'S DATE</button><button class="ghost" id="sig-name" type="button" hidden>LAST NAME USED</button><label class="chk"><input type="checkbox" id="sig-bold"> Bold</label></div>
+        <canvas id="sig-textprev" width="10" height="10" hidden></canvas>
+      </div>
+      <div class="tbar"><span class="hint">Colour:</span><div class="seg" id="sig-ink"><button type="button" class="on" data-ink="#111111">BLACK</button><button type="button" data-ink="#1f3fbf">BLUE</button></div></div>
+      <div class="tbar"><button class="ghost" id="sig-clr" type="button">CLEAR</button><span class="hint">Page: <select id="sig-page"></select></span><button class="primary" id="sig-next" type="button">NEXT: PLACE IT</button></div>
+    </div>
+    <div id="sig-step2" hidden>
+      <p>Drag it into place. Drag the corner to resize.</p>
+      <div class="sigstage" id="sig-stage"><canvas id="sig-pagecv"></canvas><div id="sig-box"><img id="sig-img" alt="what you're adding"><span class="grip"></span></div></div>
+      <div class="tbar"><button class="ghost" id="sig-back" type="button">BACK</button><button class="primary" id="sig-apply" type="button">ADD TO PAGE</button></div>
+    </div>
+  </div>
+</dialog>
+
+<!-- ===== DOCUMENT SCANNER ===== -->
+<section class="tool wrap" data-tab="scanner" id="t-scanner" hidden>
+  <div class="thead"><h2>DOCUMENT SCANNER</h2><p>Photograph letters, forms and receipts and turn them into a clean PDF. Pages are straightened and cleaned up on this device; nothing is uploaded.</p></div>
+  <div class="tbox" id="sc-empty">
+    <div class="tbar center"><button class="primary" id="sc-cam" type="button" hidden>TAKE PHOTO</button><button class="primary" id="sc-pick" type="button">CHOOSE PHOTOS</button></div>
+    <input type="file" id="sc-camfile" accept="image/*" capture="environment" hidden>
+    <input type="file" id="sc-file" accept="image/*,.heic,.heif" multiple hidden>
+    <p class="hint">Lay the page on a darker surface, in good light · JPG · PNG · HEIC · or drop photos here</p>
+    <p class="warn" id="sc-camerr" hidden></p>
+  </div>
+  <div id="sc-camview" class="panel" hidden>
+    <div class="sccam"><video id="sc-video" playsinline muted></video><div class="scguide" aria-hidden="true"></div></div>
+    <div class="tbar center"><span class="hint">Frame:</span><div class="seg" role="group" aria-label="Frame shape" id="sc-frame"><button type="button" data-fr="a4" class="on">A4</button><button type="button" data-fr="square">SQUARE</button><button type="button" data-fr="receipt">RECEIPT</button></div></div>
+    <p class="hint center" id="sc-camhint">Line the page up with the frame, hold steady, then tap the round button.</p>
+    <div class="tbar center sccambar"><button class="ghost" id="sc-camx" type="button">CANCEL</button><button class="shutter" id="sc-snap" type="button" aria-label="Take photo"></button><button class="ghost" id="sc-torch" type="button" hidden>LIGHT</button></div>
+  </div>
+  <div id="sc-edit" class="panel" hidden>
+    <h3 id="sc-edtitle">ADJUST THE PAGE</h3>
+    <p class="hint" id="sc-edhelp">Drag the four corners onto the corners of the page. A magnifier shows where your finger is.</p>
+    <div class="stage scstage"><canvas id="sc-cv"></canvas></div>
+    <div class="tbar"><button class="ghost" id="sc-auto" type="button">AUTO DETECT</button><button class="ghost" id="sc-whole" type="button">WHOLE PHOTO</button><span class="hint" id="sc-edinfo"></span></div>
+    <div class="tbar"><button class="ghost" id="sc-cancel" type="button">CANCEL</button><button class="primary" id="sc-keep" type="button">KEEP THIS PAGE</button></div>
+  </div>
+  <div id="sc-work" hidden>
+    <div class="tbar"><span class="hint" id="sc-count"></span><button class="ghost" id="sc-addcam" type="button" hidden>+ TAKE PHOTO</button><button class="ghost" id="sc-add" type="button">+ ADD PHOTOS</button><button class="ghost" id="sc-clear" type="button">START OVER</button></div>
+    <p class="hint">Tap a page to adjust its corners. Use the arrows to change the order.</p>
+    <div class="pages" id="sc-pages"></div>
+    <div class="panel">
+      <p class="fldlabel">LOOK</p>
+      <div class="seg" role="group" aria-label="Look" id="sc-filter"><button type="button" data-f="color">COLOUR</button><button type="button" data-f="enhance" class="on">CLEAN</button><button type="button" data-f="grey">GREY</button><button type="button" data-f="bw">BLACK &amp; WHITE</button></div>
+      <p class="hint" id="sc-fhelp"></p>
+      <p class="fldlabel">PAGE SIZE</p>
+      <div class="seg" role="group" aria-label="Page size" id="sc-size"><button type="button" data-s="a4">A4</button><button type="button" data-s="letter">LETTER</button><button type="button" data-s="fit">FIT TO PHOTO</button></div>
+    </div>
+    <div class="actions"><button class="primary" id="sc-pdf" type="button">MAKE PDF</button><button class="ghost" id="sc-jpg" type="button">SAVE AS JPG</button></div>
+    <p class="hint" id="sc-status" role="status"></p>
+    <div id="sc-out" class="result" hidden></div>
+  </div>
+</section>
+
+<!-- ===== LOCK ===== -->
+<section class="tool wrap" data-tab="lock" id="t-lock" hidden>
+  <div class="thead"><h2>FILE LOCK</h2><p>Lock any file with a password (AES-256) before you send it. Only someone with the password can open it.</p></div>
+  <div class="seg big" role="tablist" aria-label="Lock or unlock"><button type="button" data-lk="lock" class="on">LOCK A FILE</button><button type="button" data-lk="unlock">UNLOCK A FILE</button></div>
+  <div class="panel" id="lk-lock">
+    <button class="primary" id="lk-pick" type="button">CHOOSE FILE(S)</button>
+    <input type="file" id="lk-file" multiple hidden>
+    <p class="hint" id="lk-files">Several files are packed into one .zip first.</p>
+    <label class="fld"><span>PASSWORD</span><input type="password" id="lk-pw" autocomplete="new-password" spellcheck="false"></label>
+    <label class="fld"><span>REPEAT PASSWORD</span><input type="password" id="lk-pw2" autocomplete="new-password" spellcheck="false"></label>
+    <label class="chk"><input type="checkbox" id="lk-show"> Show password</label>
+    <div class="meter"><i id="lk-meter"></i></div><p class="hint" id="lk-strength"></p>
+    <p class="fldlabel">SEND AS</p>
+    <div class="seg" role="group" aria-label="Format"><button type="button" data-fmt="html" class="on">SELF-OPENING FILE (.HTML)</button><button type="button" data-fmt="locked">.LOCKED FILE</button></div>
+    <p class="hint" id="lk-fmthelp"></p>
+    <button class="primary" id="lk-go" type="button" disabled>LOCK</button>
+    <p class="warn">If the password is lost, the file can't be recovered. Nobody, including us, can unlock it. Send the password a different way from the file (e.g. tell them in person or by phone).</p>
+    <div class="result" id="lk-out" hidden></div>
+  </div>
+  <div class="panel" id="lk-unlock" hidden>
+    <button class="primary" id="ul-pick" type="button">CHOOSE LOCKED FILE</button>
+    <input type="file" id="ul-file" accept=".locked,.html,.htm" hidden>
+    <p class="hint" id="ul-name">A .locked file, or a self-opening .html file made here.</p>
+    <label class="fld"><span>PASSWORD</span><input type="password" id="ul-pw" autocomplete="off" spellcheck="false"></label>
+    <button class="primary" id="ul-go" type="button" disabled>UNLOCK</button>
+    <div class="result" id="ul-out" hidden></div>
+  </div>
+</section>
+
+<!-- ===== CONVERT ===== -->
+<section class="tool wrap" data-tab="convert" id="t-convert" hidden>
+  <div class="thead"><h2>CONVERT &amp; SHRINK PHOTOS</h2><p>Change format (HEIC → JPG and more), resize to any size (banners, posts, headers) and shrink photos, many at once. Converted photos carry no hidden data.</p></div>
+  <div class="panel">
+    <p class="fldlabel">SAVE AS</p>
+    <div class="seg" role="group" aria-label="Format" id="cv-fmt"><button type="button" data-f="jpeg" class="on">JPG</button><button type="button" data-f="png">PNG</button><button type="button" data-f="webp">WEBP</button></div>
+    <p class="fldlabel">SIZE</p>
+    <div class="seg" role="group" aria-label="Size" id="cv-mode"><button type="button" data-m="keep" class="on">LONGEST SIDE</button><button type="button" data-m="exact">EXACT SIZE (BANNERS, POSTS)</button></div>
+    <div class="grid2">
+      <label class="fld" id="cv-keepbox"><span>LONGEST SIDE</span><select id="cv-max"><option value="0">Keep original</option><option>4000</option><option>3000</option><option>2560</option><option selected>1920</option><option>1600</option><option>1280</option><option>1024</option><option>800</option><option>640</option></select></label>
+      <label class="fld"><span>QUALITY <b id="cv-qv">85</b></span><input type="range" id="cv-q" min="30" max="100" value="85"></label>
+    </div>
+    <div id="cv-exactbox" class="cvexact" hidden>
+      <label class="fld"><span>COMMON SIZES</span><select id="cv-preset">
+        <option value="">Custom size</option>
+        <optgroup label="Social posts"><option value="1080x1080">Square post · 1080 × 1080</option><option value="1080x1350">Portrait post · 1080 × 1350</option><option value="1080x1920">Story / reel / status · 1080 × 1920</option><option value="1200x630">Link preview · 1200 × 630</option></optgroup>
+        <optgroup label="Banners and headers"><option value="1500x500">X (Twitter) header · 1500 × 500</option><option value="1584x396">LinkedIn banner · 1584 × 396</option><option value="851x315">Facebook cover · 851 × 315</option><option value="2560x1440">YouTube channel banner · 2560 × 1440</option><option value="1280x720">YouTube thumbnail · 1280 × 720</option><option value="600x200">Email header · 600 × 200</option></optgroup>
+        <optgroup label="Screens"><option value="1920x1080">Website hero / Full HD · 1920 × 1080</option><option value="3840x2160">4K · 3840 × 2160</option><option value="1080x2400">Phone wallpaper · 1080 × 2400</option></optgroup>
+      </select></label>
+      <div class="cvdim"><span class="fldlabel">WIDTH</span><input type="range" id="cv-w" min="16" max="4096" value="1500" aria-label="Width slider"><input type="number" id="cv-wn" min="16" max="8000" value="1500" inputmode="numeric" aria-label="Width in pixels"><span class="hint">px</span></div>
+      <div class="cvdim"><span class="fldlabel">HEIGHT</span><input type="range" id="cv-h" min="16" max="4096" value="500" aria-label="Height slider"><input type="number" id="cv-hn" min="16" max="8000" value="500" inputmode="numeric" aria-label="Height in pixels"><span class="hint">px</span></div>
+      <div class="tbar"><label class="chk"><input type="checkbox" id="cv-lock"> Lock the shape</label><button class="ghost" id="cv-swap" type="button">⇄ SWAP</button><button class="ghost" id="cv-fromphoto" type="button" hidden>USE PHOTO'S SHAPE</button></div>
+      <p class="fldlabel">FIT</p>
+      <div class="seg" role="group" aria-label="Fit" id="cv-fit"><button type="button" data-fit="cover" class="on">CROP TO FILL</button><button type="button" data-fit="contain">FIT INSIDE</button><button type="button" data-fit="stretch">STRETCH</button></div>
+      <div class="grid2">
+        <label class="fld" id="cv-anchorbox"><span>KEEP THIS PART WHEN CROPPING</span><select id="cv-anchor"><option value="c">Middle</option><option value="t">Top</option><option value="b">Bottom</option><option value="l">Left</option><option value="r">Right</option></select></label>
+        <label class="fld" id="cv-bgbox" hidden><span>BACKGROUND</span><input type="color" id="cv-bg" value="#ffffff"></label>
+      </div>
+      <div class="cvprev"><canvas id="cv-prev" width="10" height="10" aria-label="Preview of the size and crop"></canvas><span class="hint" id="cv-prevtxt"></span></div>
+    </div>
+    <label class="fld"><span>OR AIM FOR A FILE SIZE UNDER (KB, optional)</span><input type="number" id="cv-target" min="20" step="10" placeholder="e.g. 500 for under 0.5 MB" inputmode="numeric"></label>
+    <button class="primary" id="cv-pick" type="button">CHOOSE PHOTOS</button>
+    <input type="file" id="cv-file" accept="image/*,.heic,.heif" multiple hidden>
+    <p class="hint">JPG · PNG · WEBP · HEIC · AVIF · GIF (first frame) · BMP · drop photos here</p>
+  </div>
+  <div id="cv-list"></div>
+  <div class="tbar" id="cv-bar" hidden><button class="ghost" id="cv-clear" type="button">CLEAR</button><button class="ghost" id="cv-redo" type="button" hidden>APPLY NEW SETTINGS TO ALL</button><button class="primary" id="cv-all" type="button">SAVE ALL (.ZIP)</button></div>
+</section>
+
+<!-- ===== QR ===== -->
+<section class="tool wrap" data-tab="qr" id="t-qr" hidden>
+  <div class="thead"><h2>QR CODES</h2><p>Make QR codes, or read one from a photo or your camera to see where it really leads before you open it.</p></div>
+  <div class="seg big" role="tablist" aria-label="Make or read"><button type="button" data-qm="make" class="on">MAKE</button><button type="button" data-qm="read">READ / CHECK</button></div>
+  <div class="panel" id="qr-make">
+    <label class="fld"><span>TYPE</span><select id="qr-type">
+      <option value="url">Link / text</option><option value="wifi">Wi-Fi network</option><option value="vcard">Contact card</option>
+      <option value="email">Email</option><option value="tel">Phone call</option><option value="sms">Text message</option><option value="crypto">Crypto payment</option></select></label>
+    <div id="qr-fields"></div>
+    <div class="qrprev"><div id="qr-out"></div><p class="hint" id="qr-txt"></p></div>
+    <div class="tbar"><button class="primary" id="qr-png" type="button">SAVE PNG</button><button class="ghost" id="qr-svg" type="button">SAVE SVG</button><button class="ghost" id="qr-copy" type="button">COPY TEXT</button></div>
+    <p class="fldlabel" style="margin-top:14px">OPTIONS</p>
+    <div class="grid2">
+      <label class="fld"><span>ERROR CORRECTION</span><select id="qr-ec"><option value="L">Low (smallest)</option><option value="M" selected>Medium</option><option value="Q">High</option><option value="H">Highest (survives damage)</option></select></label>
+      <label class="fld"><span>IMAGE SIZE</span><select id="qr-size"><option value="512">512 px</option><option value="1024" selected>1024 px</option><option value="2048">2048 px</option></select></label>
+      <label class="fld"><span>DARK COLOUR</span><input type="color" id="qr-fg" value="#000000"></label>
+      <label class="fld"><span>LIGHT COLOUR</span><input type="color" id="qr-bg" value="#ffffff"></label>
+    </div>
+    <p class="warn" id="qr-contrast" hidden>Low contrast: some phones may not be able to scan this. Dark on light works best.</p>
+  </div>
+  <div class="panel" id="qr-read" hidden>
+    <div class="tbar"><button class="primary" id="qr-cam" type="button">USE CAMERA</button><button class="ghost" id="qr-pickimg" type="button">FROM A PHOTO</button><input type="file" id="qr-img" accept="image/*,.heic,.heif" hidden></div>
+    <div class="camwrap" id="qr-camwrap" hidden><video id="qr-video" playsinline muted></video><button class="ghost" id="qr-stop" type="button">STOP CAMERA</button></div>
+    <p class="hint" id="qr-rstatus">Scanning happens on this device. Nothing is opened until you choose to.</p>
+    <div class="result" id="qr-result" hidden></div>
+  </div>
+</section>
+
+<!-- ===== PASSWORDS ===== -->
+<section class="tool wrap" data-tab="pass" id="t-pass" hidden>
+  <div class="thead"><h2>PASSWORDS</h2><p>Make strong passwords and passphrases, or check how strong yours is. Nothing you type is sent or saved.</p></div>
+  <div class="panel">
+    <h3>PASSWORD</h3>
+    <div class="pwout"><code id="pw-out"></code></div>
+    <div class="tbar"><button class="primary" id="pw-new" type="button">NEW</button><button class="ghost" id="pw-copy" type="button">COPY</button><span class="hint" id="pw-bits"></span></div>
+    <label class="fld"><span>LENGTH <b id="pw-lv">20</b></span><input type="range" id="pw-len" min="8" max="64" value="20"></label>
+    <div class="chks">
+      <label class="chk"><input type="checkbox" id="pw-up" checked> A–Z</label><label class="chk"><input type="checkbox" id="pw-lo" checked> a–z</label>
+      <label class="chk"><input type="checkbox" id="pw-dg" checked> 0–9</label><label class="chk"><input type="checkbox" id="pw-sy" checked> !#%…</label>
+      <label class="chk"><input type="checkbox" id="pw-amb" checked> Avoid look-alikes (l 1 I O 0)</label>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>PASSPHRASE <span class="hint">(easier to remember)</span></h3>
+    <div class="pwout"><code id="pp-out">…</code></div>
+    <div class="tbar"><button class="primary" id="pp-new" type="button">NEW</button><button class="ghost" id="pp-copy" type="button">COPY</button><span class="hint" id="pp-bits"></span></div>
+    <div class="grid2">
+      <label class="fld"><span>WORDS <b id="pp-nv">6</b></span><input type="range" id="pp-n" min="4" max="10" value="6"></label>
+      <label class="fld"><span>BETWEEN WORDS</span><select id="pp-sep"><option value="-">dash -</option><option value=" ">space</option><option value=".">dot .</option><option value="_">underscore _</option><option value="">nothing</option></select></label>
+    </div>
+    <div class="chks"><label class="chk"><input type="checkbox" id="pp-cap"> Capitalise words</label><label class="chk"><input type="checkbox" id="pp-num"> Add a number</label></div>
+  </div>
+  <div class="panel">
+    <h3>CHECK A PASSWORD</h3>
+    <label class="fld"><span>PASSWORD</span><input type="password" id="ck-pw" autocomplete="off" spellcheck="false" placeholder="Type or paste a password"></label>
+    <label class="chk"><input type="checkbox" id="ck-show"> Show</label>
+    <div class="meter"><i id="ck-meter"></i></div>
+    <div id="ck-out" class="hint"></div>
+  </div>
+</section>

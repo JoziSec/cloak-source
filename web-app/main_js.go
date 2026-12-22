@@ -9,6 +9,7 @@ package main
 
 import (
 	"archive/zip"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -79,6 +80,36 @@ func main() {
 	api.Set("clean", js.FuncOf(func(this js.Value, args []js.Value) any {
 		in, out := args[0].String(), args[1].String()
 		return promise(func() (any, error) { return nil, cleanFile(in, out) })
+	}))
+	// plan: for videos, what cleaning would change, as JSON [[offset, length, base64 or ""], ...]. The page builds
+	// the clean copy from the original plus these pieces, so a large video is never copied into memory.
+	// An empty answer means this file type has no plan: use clean.
+	api.Set("plan", js.FuncOf(func(this js.Value, args []js.Value) any {
+		in := args[0].String()
+		return promise(func() (res any, err error) {
+			defer func() {
+				if e := recover(); e != nil {
+					res, err = nil, fmt.Errorf("file appears damaged or unusual (%v)", e)
+				}
+			}()
+			if h, _ := detect(in); h == nil || h.Kind != "mp4" {
+				return "", nil
+			}
+			ps, err := planFile(in, planMP4)
+			if err != nil {
+				return nil, err
+			}
+			rows := make([][3]any, len(ps))
+			for i, q := range ps {
+				d := ""
+				if q.data != nil {
+					d = base64.StdEncoding.EncodeToString(q.data)
+				}
+				rows[i] = [3]any{q.off, q.n, d}
+			}
+			b, err := json.Marshal(rows)
+			return string(b), err
+		})
 	}))
 	api.Set("zip", js.FuncOf(func(this js.Value, args []js.Value) any {
 		out := args[0].String()

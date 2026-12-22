@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"strings"
@@ -295,7 +296,7 @@ type trakInfo struct {
 	remove                               bool
 }
 
-func trackInfo(f *os.File, t box) trakInfo {
+func trackInfo(f io.ReaderAt, t box) trakInfo {
 	var ti trakInfo
 	tk := readBoxes(f, t.body(), t.end())
 	mdia := find(tk, "mdia")
@@ -335,16 +336,34 @@ func trackInfo(f *os.File, t box) trakInfo {
 }
 
 func cleanMP4(in, out string) error {
-	if err := copyFile(in, out); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(out, os.O_RDWR, 0)
+	ps, err := planFile(in, planMP4)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	st, _ := f.Stat()
-	size := st.Size()
+	return applyPatches(in, out, ps)
+}
+
+// planFile runs a cleaner on a patchFile over the original and returns what it would change.
+func planFile(in string, plan func(f *patchFile) error) ([]patch, error) {
+	src, err := os.Open(in)
+	if err != nil {
+		return nil, err
+	}
+	defer src.Close()
+	st, err := src.Stat()
+	if err != nil {
+		return nil, err
+	}
+	pf := &patchFile{src: src, size: st.Size()}
+	if err := plan(pf); err != nil {
+		return nil, err
+	}
+	return pf.resolved(), nil
+}
+
+// planMP4 removes the metadata of an MP4/MOV video. Only small parts of the file change.
+func planMP4(f *patchFile) error {
+	size := f.size
 	top := readBoxes(f, 0, size)
 	moov := find(top, "moov")
 	if moov == nil {
@@ -397,7 +416,7 @@ func cleanMP4(in, out string) error {
 	return nil
 }
 
-func cleanTrak(f *os.File, t box) {
+func cleanTrak(f wfile, t box) {
 	for _, c := range readBoxes(f, t.body(), t.end()) {
 		switch c.typ {
 		case "tkhd":
@@ -418,7 +437,7 @@ func cleanTrak(f *os.File, t box) {
 }
 
 // zeroTimes clears creation/modification timestamps in mvhd/tkhd/mdhd.
-func zeroTimes(f *os.File, b box) {
+func zeroTimes(f wfile, b box) {
 	d := readAt(f, b.body(), 1)
 	if len(d) < 1 {
 		return
@@ -433,7 +452,7 @@ func zeroTimes(f *os.File, b box) {
 }
 
 // zeroSamples wipes the media data that belongs to a track being removed.
-func zeroSamples(f *os.File, t box, fileSize int64) error {
+func zeroSamples(f wfile, t box, fileSize int64) error {
 	var stbl *box
 	if mdia := find(readBoxes(f, t.body(), t.end()), "mdia"); mdia != nil {
 		if minf := find(readBoxes(f, mdia.body(), mdia.end()), "minf"); minf != nil {

@@ -421,7 +421,7 @@ async function addFile(file) {
   try {
     st.report = JSON.parse(await E.inspect(st.in, st.name));
     st.open = files.size === 1;
-    if (file.size > 600 * 1024 * 1024) st.report.notes.push("This is a large file. A browser may run out of memory cleaning it, especially on a phone.");
+    if (file.size > 600 * 1024 * 1024 && !/video/i.test(st.report.kind || "")) st.report.notes.push("This is a large file. A browser may run out of memory cleaning it, especially on a phone.");
   } catch (e) { st.report = { name: st.name, kind: "", size: file.size, fields: [], notes: [], error: "Could not read this file." }; }
   render(st);
 }
@@ -437,10 +437,26 @@ function showCard(el) {
   if (r.top >= 0 && r.bottom <= window.innerHeight) return;
   window.scrollTo({ top: Math.max(0, r.top + window.scrollY - 12), behavior: "smooth" });
 }
+// Build a file from an original Blob and a plan of [offset, length, base64 bytes or "" for zeros] pieces.
+function patchedBlob(src, rows, type) {
+  const parts = [], Z = new Uint8Array(1 << 20); let pos = 0;
+  for (const [o, n, d] of rows) {
+    if (o > pos) parts.push(src.slice(pos, o));
+    if (d) parts.push(Uint8Array.from(atob(d), (c) => c.charCodeAt(0)));
+    else for (let k = n; k > 0; k -= Z.length) parts.push(k >= Z.length ? Z : Z.subarray(0, k));
+    pos = o + n;
+  }
+  if (pos < src.size) parts.push(src.slice(pos));
+  return new Blob(parts, type ? { type } : {});
+}
 async function clean(st, focus) {
   st.busy = "CLEANING…"; st.err = null; render(st);
   try {
-    await E.clean(st.in, st.out);
+    // Videos: the engine says which small parts change, and the clean copy is put together from the original
+    // and those parts, so even a very large video is never copied into memory. Other files are cleaned whole.
+    const plan = E.plan ? await E.plan(st.in, st.name) : "";
+    if (plan) MemFS.putBlob(st.out, patchedBlob(MemFS.getBlob(st.in), JSON.parse(plan), MIME[extOf(st.name)]));
+    else await E.clean(st.in, st.out);
     st.after = JSON.parse(await E.inspect(st.out, st.name));
     st.open = false;
   } catch (e) { st.err = "Could not clean: " + (e && e.message || e); MemFS.remove(st.out); }
@@ -455,7 +471,7 @@ async function save(st) {
     await E.zip(`/out/${st.key}.zip`, JSON.stringify([[st.out, sn.zipInner]]));
     data = new Blob([MemFS.get(`/out/${st.key}.zip`)]);
     MemFS.remove(`/out/${st.key}.zip`);
-  } else data = new Blob([MemFS.get(st.out)]);
+  } else data = MemFS.getBlob(st.out);
   try {
     await downloads.save({ filename: sn.name, data });
     st.saved = sn.name; st.err = null;
@@ -471,7 +487,7 @@ const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.c
 const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", avif: "image/avif", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/mp4", gif: "image/gif", mp3: "audio/mpeg", pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 async function shareOut(st) {
   const name = st.name.replace(/(\.[^.]+)?$/, (m) => "_clean" + (m || ""));
-  const file = new File([MemFS.get(st.out)], name, { type: MIME[extOf(st.name)] || "application/octet-stream" });
+  const file = new File([MemFS.getBlob(st.out)], name, { type: MIME[extOf(st.name)] || "application/octet-stream" });
   try {
     if (!navigator.canShare({ files: [file] })) throw new Error("This file type can't be shared here. Use Save instead.");
     await navigator.share({ files: [file] });
@@ -488,7 +504,7 @@ async function writeWithPicker(name, blob) {
 }
 async function saveTo(st) {
   const name = saveName(st).name;
-  try { st.saved = await writeWithPicker(name, new Blob([MemFS.get(st.out)])); st.err = null; }
+  try { st.saved = await writeWithPicker(name, MemFS.getBlob(st.out)); st.err = null; }
   catch (e) {
     if (!e || e.name !== "AbortError") { await save(st); if (st.saved) st.err = null, st.saved += " in Downloads (couldn't save to the chosen place)"; }
   }

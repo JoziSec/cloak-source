@@ -8,7 +8,7 @@ fail=0
 run() { printf '%-28s %s ... ' "$1" "${2:+(single file)}"
         if python3 "$1.py" ${2:+"$2"} > "out/$1${2:+_single}.log" 2>&1 && ! grep -q "FAIL" "out/$1${2:+_single}.log"; then echo ok; else echo FAILED; fail=1; fi; }
 mkdir -p out
-for t in home_test tk_func sig_thick_test scanner_test convert_exact_test redact_free_test; do run $t; run $t "$SINGLE"; done
+for t in home_test tk_func sig_thick_test scanner_test convert_exact_test redact_free_test video_plan_test; do run $t; run $t "$SINGLE"; done
 for t in scancam_test seo_test pulse_test donate_test footer_tabs_test redact_mobile_test saveto_test pwa_test pwa_pc_test sign_follow_test sign_mobile_test; do run $t; done
 echo; [ $fail = 0 ] && echo "ALL PASSED" || echo "SOME FAILED: see tests/out/*.log"
 exit $fail

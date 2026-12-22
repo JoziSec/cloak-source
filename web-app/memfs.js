@@ -104,5 +104,7 @@
     putBytes(path, bytes) { files.set(path, { data: bytes, size: bytes.length }); },
     get(path) { const f = files.get(path); return f && !f.blob ? f.data.subarray(0, f.size) : null; },
     remove(path) { files.delete(path); },
+    // The file as a Blob: the original Blob for files backed by one (no copy), else a Blob of the bytes.
+    getBlob(path, type) { const f = files.get(path); if (!f) return null; return f.blob ? f.blob : new Blob([f.data.subarray(0, f.size)], type ? { type } : {}); },
   };
 })();

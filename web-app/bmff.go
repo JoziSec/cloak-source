@@ -5,8 +5,10 @@ package main
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
 	"os"
+	"sort"
 )
 
 // ISO base media file format (MP4, MOV, HEIC, AVIF) box helpers.
@@ -97,7 +99,16 @@ var (
 	uuidC2PA = []byte{0xD8, 0xFE, 0xC3, 0xD6, 0x1B, 0x0E, 0x48, 0x3C, 0x92, 0x97, 0x58, 0x28, 0x87, 0x7E, 0xC4, 0x81}
 )
 
-func zeroRange(f *os.File, off, n int64) error {
+// wfile is a file the cleaners can read and write: a real *os.File, or a patchFile that only records the writes.
+type wfile interface {
+	io.ReaderAt
+	io.WriterAt
+}
+
+func zeroRange(f wfile, off, n int64) error {
+	if pf, ok := f.(*patchFile); ok { // record a run of zeros instead of writing megabytes of them
+		return pf.zero(off, n)
+	}
 	buf := make([]byte, 1<<20)
 	for n > 0 {
 		k := int64(len(buf))
@@ -115,7 +126,7 @@ func zeroRange(f *os.File, off, n int64) error {
 
 // neutralize turns a box into an empty 'free' box of the same size, so no
 // other offsets in the file change, and wipes its contents.
-func neutralize(f *os.File, b box) error {
+func neutralize(f wfile, b box) error {
 	if err := zeroRange(f, b.body(), b.size-b.hdr); err != nil {
 		return err
 	}
@@ -143,4 +154,125 @@ func copyFile(in, out string) error {
 		return err
 	}
 	return dst.Close()
+}
+
+// ---- patch plans: clean a big file without copying it ----
+
+// A patch replaces n bytes at off: with data, or with zeros when data is nil.
+type patch struct {
+	off, n int64
+	data   []byte
+}
+
+// patchFile reads from the original file and records every write as a patch, so a cleaner can work out what
+// it would change without copying the file. Reads see the patches already recorded, like a real file would.
+type patchFile struct {
+	src  io.ReaderAt
+	size int64
+	ps   []patch
+}
+
+func (p *patchFile) add(q patch) error {
+	if q.off < 0 || q.n < 0 || q.off+q.n > p.size {
+		return errors.New("write outside the file")
+	}
+	if q.n > 0 {
+		p.ps = append(p.ps, q)
+	}
+	return nil
+}
+
+func (p *patchFile) WriteAt(b []byte, off int64) (int, error) {
+	if err := p.add(patch{off, int64(len(b)), append([]byte(nil), b...)}); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+
+func (p *patchFile) zero(off, n int64) error { return p.add(patch{off: off, n: n}) }
+
+func (p *patchFile) ReadAt(b []byte, off int64) (int, error) {
+	n, err := p.src.ReadAt(b, off)
+	end := off + int64(n)
+	for _, q := range p.ps {
+		lo, hi := max(off, q.off), min(end, q.off+q.n)
+		for i := lo; i < hi; i++ {
+			if q.data == nil {
+				b[i-off] = 0
+			} else {
+				b[i-off] = q.data[i-q.off]
+			}
+		}
+	}
+	return n, err
+}
+
+// resolved returns the patches as sorted, non-overlapping runs, later writes winning, neighbouring zero runs merged.
+func (p *patchFile) resolved() []patch {
+	cuts := map[int64]bool{}
+	for _, q := range p.ps {
+		cuts[q.off], cuts[q.off+q.n] = true, true
+	}
+	pts := make([]int64, 0, len(cuts))
+	for c := range cuts {
+		pts = append(pts, c)
+	}
+	sort.Slice(pts, func(i, j int) bool { return pts[i] < pts[j] })
+	var out []patch
+	for i := 0; i+1 < len(pts); i++ {
+		lo, hi := pts[i], pts[i+1]
+		last := -1
+		for k, q := range p.ps {
+			if q.off <= lo && hi <= q.off+q.n {
+				last = k
+			}
+		}
+		if last < 0 {
+			continue
+		}
+		q := p.ps[last]
+		var piece patch
+		if q.data == nil {
+			piece = patch{off: lo, n: hi - lo}
+		} else {
+			piece = patch{lo, hi - lo, q.data[lo-q.off : hi-q.off]}
+		}
+		if len(out) > 0 {
+			prev := &out[len(out)-1]
+			if prev.off+prev.n == piece.off && prev.data == nil && piece.data == nil {
+				prev.n += piece.n
+				continue
+			}
+			if prev.off+prev.n == piece.off && prev.data != nil && piece.data != nil {
+				prev.data = append(append([]byte(nil), prev.data...), piece.data...)
+				prev.n += piece.n
+				continue
+			}
+		}
+		out = append(out, piece)
+	}
+	return out
+}
+
+// applyPatches writes a plan onto a copy of the original file.
+func applyPatches(in, out string, ps []patch) error {
+	if err := copyFile(in, out); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(out, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	for _, q := range ps {
+		if q.data == nil {
+			err = zeroRange(f, q.off, q.n)
+		} else {
+			_, err = f.WriteAt(q.data, q.off)
+		}
+		if err != nil {
+			f.Close()
+			return err
+		}
+	}
+	return f.Close()
 }

@@ -5,6 +5,8 @@
 // The app never sends files anywhere. This worker only keeps the app's own files
 // on the device so it opens without internet, and hands shared files to the page.
 const VERSION = "np-0.2.1";              // change this when you upload a new version
+const BUILD = "2";                       // raise this for a small fix that keeps the version number, so installed apps still update
+const CACHE = VERSION + "-" + BUILD;
 const APP = ["./", "./index.html", "./manifest.webmanifest", "./jozisec-icon-192.png", "./jozisec-icon-512.png",
              "./jozisec-icon-maskable-512.png", "./jozisec-icon-apple-180.png", "./jozisec-favicon.png",
              "./vendor/pdf-lib.min.js", "./vendor/pdf.min.js", "./vendor/pdf.worker.min.js", "./vendor/libheif-bundle.js",
@@ -13,11 +15,11 @@ const SHARED = "np-shared";
 
 self.addEventListener("install", (e) => {
   // cache: "reload" skips the browser's own short-term copy, so an update always gets the new files.
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(APP.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SHARED).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -42,7 +44,7 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   // App files: from the device first, so it works offline.
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request).then((res) => {
-    if (res.ok && res.type === "basic") { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
+    if (res.ok && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match("./index.html"))));
 });

@@ -7,7 +7,7 @@
 // ---------- home screen and navigation ----------
 // The app opens on a home screen with a grid of tools. Each tool is its own view (#clean, #pdf …);
 // the phone's back gesture and the ‹ ALL TOOLS button both return to the home screen.
-const TABS = [["clean", "SCAN & CLEAN"], ["redact", "REDACT"], ["pdf", "PDF TOOLS"], ["scanner", "DOC SCANNER"], ["lock", "LOCK"], ["convert", "CONVERT"], ["qr", "QR CODES"], ["pass", "PASSWORDS"]];
+const TABS = [["clean", "SCAN & CLEAN"], ["redact", "REDACT"], ["pdf", "PDF TOOLS"], ["scanner", "DOC SCANNER"], ["lock", "LOCK FILES"], ["convert", "CONVERT"], ["qr", "QR CODES"], ["pass", "PASSWORDS"]];
 const TITLE = Object.fromEntries(TABS);
 let tab = "home";
 const TOOL_INIT = {}, TOOL_DROP = {}, inited = {};

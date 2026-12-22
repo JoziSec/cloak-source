@@ -39,7 +39,7 @@ try:
     ctx.add_init_script("window.showSaveFilePicker && (window.showSaveFilePicker = () => Promise.reject(new Error('no picker in test')))")
     pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL); pg.wait_for_timeout(1500); pg.click("#tile-lock"); pg.wait_for_timeout(300)
-    check(pg.inner_text("#t-lock h2") == "LOCK" and pg.inner_text("#tool-title") == "LOCK", "tool is called Lock")
+    check(pg.inner_text("#t-lock h2") == "LOCK FILES" and pg.inner_text("#tool-title") == "LOCK FILES", "tool is called Lock Files")
     def lock(path, pw_, fmt):
         pg.click("#t-lock [data-lk=lock]"); pg.set_input_files("#lk-file", path); pg.fill("#lk-pw", pw_); pg.fill("#lk-pw2", pw_)
         pg.click(f"#lk-lock .seg [data-fmt={fmt}]"); t0 = time.time(); pg.click("#lk-go")

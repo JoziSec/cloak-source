@@ -20,6 +20,7 @@ Requires Go 1.24 and Python 3. Run `sh ./build.sh` (or the two commands in it on
 | `aidc_page.html` | Page template (single-file edition): interface, styles, code rain, Scan & Clean logic |
 | `aidc_pwa.html` | Page template for the installable app (adds offline, share target, update banner) |
 | `tools.html`, `tools.css`, `tools.js` | The other tools: Redact, PDF Tools, Doc Scanner, Convert, Lock, Passwords, QR (built into both editions) |
+| `argon2.js`, `tools/argon2_*` | Argon2id for Lock, and the generator for its 2 KB WebAssembly core (build-time only; needs `npm i wabt` to regenerate) |
 | `theme.css` | Shared look, added last so it wins |
 | `vendor/` | Open-source libraries the tools load when first used, with licences (`vendor/README.md`) |
 | `buildlib.py`, `build.py`, `build_pwa.py`, `build.sh` | Assemble both editions: fonts, tools, the in-memory file system, Go's WebAssembly loader and the compressed engine. The single-file edition carries the `vendor/` libraries inside it (compressed); the app copies them to `app/vendor/` |

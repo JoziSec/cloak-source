@@ -1312,22 +1312,73 @@ TOOL_INIT.pass = async () => {
 };
 
 // ===================== LOCK =====================
-const LOCK_MAGIC = new TextEncoder().encode("AIDCLCK1"), LOCK_ITER = 600000;
+// Format 2 (from v0.2.1): Argon2id turns the password into the key (64 MB of memory per guess, which makes guessing
+// on graphics cards slow and costly), and the file is sealed in 1 MB pieces with AES-256-GCM, so files of any size are
+// read and written piece by piece instead of all at once.
+//   Header, 48 bytes: "CLOAKLK2" · Argon2id memory in KiB · passes · lanes (32-bit big-endian) · salt (16 bytes) ·
+//   nonce prefix (8 bytes) · piece size (32-bit). Piece i is AES-GCM with nonce = prefix + i and extra data =
+//   header + i + a last-piece flag, so pieces can't be reordered, mixed with another file's, or cut off the end.
+//   The first piece starts with the file's name and type (4-byte length + JSON).
+// Format 1 (before v0.2.1): "AIDCLCK1", PBKDF2-SHA256 (600,000 rounds) and one AES-GCM block. Those files still open.
+const LOCK_MAGIC = new TextEncoder().encode("AIDCLCK1");
+const LOCK2 = { m: 65536, t: 3, p: 1, piece: 1 << 20 };
 async function lockKey(pw, salt, iter) {
   const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-async function lockBytes(bytes, meta, pw) {
-  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const head = new TextEncoder().encode(JSON.stringify(meta)), plain = new Uint8Array(4 + head.length + bytes.length);
-  new DataView(plain.buffer).setUint32(0, head.length); plain.set(head, 4); plain.set(bytes, 4 + head.length);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await lockKey(pw, salt, LOCK_ITER), plain));
-  const out = new Uint8Array(8 + 4 + 16 + 12 + ct.length);
-  out.set(LOCK_MAGIC, 0); new DataView(out.buffer).setUint32(8, LOCK_ITER); out.set(salt, 12); out.set(iv, 28); out.set(ct, 40);
+const tick = () => new Promise((r) => setTimeout(r, 30));   // let the page show a message before a long step
+async function lockBlob(src, meta, pw, onp) {
+  const head = new Uint8Array(48), dv = new DataView(head.buffer);
+  head.set(new TextEncoder().encode("CLOAKLK2")); dv.setUint32(8, LOCK2.m); dv.setUint32(12, LOCK2.t); dv.setUint32(16, LOCK2.p);
+  crypto.getRandomValues(head.subarray(20, 44)); dv.setUint32(44, LOCK2.piece);
+  await tick();
+  const raw = ARGON2ID(new TextEncoder().encode(pw.normalize("NFC")), head.slice(20, 36), LOCK2.t, LOCK2.m, LOCK2.p, 32);
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]); raw.fill(0);
+  const mh = new TextEncoder().encode(JSON.stringify(meta)), pre = new Uint8Array(4 + mh.length);
+  new DataView(pre.buffer).setUint32(0, mh.length); pre.set(mh, 4);
+  const plain = new Blob([pre, src]), n = Math.max(1, Math.ceil(plain.size / LOCK2.piece));
+  let out = new Blob([head]), parts = [];
+  for (let i = 0; i < n; i++) {
+    const iv = new Uint8Array(12); iv.set(head.subarray(36, 44)); new DataView(iv.buffer).setUint32(8, i);
+    const ad = new Uint8Array(53); ad.set(head); new DataView(ad.buffer).setUint32(48, i); ad[52] = i === n - 1 ? 1 : 0;
+    const chunk = await plain.slice(i * LOCK2.piece, (i + 1) * LOCK2.piece).arrayBuffer();
+    parts.push(new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: ad }, key, chunk)));
+    if (parts.length === 32 || i === n - 1) { out = new Blob([out, ...parts]); parts = []; }   // hand pieces to the browser's file storage as we go
+    if (onp) onp((i + 1) / n);
+  }
   return out;
 }
-async function unlockBytes(c, pw) {
-  if (c.length < 41 || !LOCK_MAGIC.every((b, i) => c[i] === b)) throw new Error("This isn't a file locked with this app.");
+// Opens a format 2 file (a Blob). Self-contained on purpose: copied, as text, into self-opening files.
+async function CLOAK_UNLOCK2(src, pw, onp) {
+  const bad = (m) => new Error(m || "This locked file is damaged or incomplete.");
+  const head = new Uint8Array(await src.slice(0, 48).arrayBuffer());
+  if (head.length < 48 || new TextDecoder().decode(head.subarray(0, 8)) !== "CLOAKLK2") throw bad("This isn't a file locked with this app.");
+  const dv = new DataView(head.buffer), m = dv.getUint32(8), t = dv.getUint32(12), p = dv.getUint32(16), piece = dv.getUint32(44);
+  if (m < 8 || m > 262144 || t < 1 || t > 16 || p < 1 || p > 16 || piece < 4096 || piece > 16777216) throw bad();
+  const rec = piece + 16, body = src.size - 48, n = Math.ceil(body / rec);
+  if (body < 16 || body - (n - 1) * rec < 16) throw bad();
+  await new Promise((r) => setTimeout(r, 30));
+  const raw = ARGON2ID(new TextEncoder().encode(pw.normalize("NFC")), head.slice(20, 36), t, m, p, 32);
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]); raw.fill(0);
+  let out = null, parts = [], meta = null;
+  for (let i = 0; i < n; i++) {
+    const iv = new Uint8Array(12); iv.set(head.subarray(36, 44)); new DataView(iv.buffer).setUint32(8, i);
+    const ad = new Uint8Array(53); ad.set(head); new DataView(ad.buffer).setUint32(48, i); ad[52] = i === n - 1 ? 1 : 0;
+    const c = await src.slice(48 + i * rec, 48 + (i + 1) * rec).arrayBuffer();
+    let pl;
+    try { pl = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv, additionalData: ad }, key, c)); }
+    catch (e) { throw bad(i === 0 ? "Wrong password, or the file was damaged." : null); }
+    if (i === 0) {
+      const hl = pl.length >= 4 ? new DataView(pl.buffer).getUint32(0) : 1e9; if (4 + hl > pl.length) throw bad();
+      meta = JSON.parse(new TextDecoder().decode(pl.subarray(4, 4 + hl))); pl = pl.slice(4 + hl);
+    }
+    parts.push(pl);
+    if (parts.length === 32 || i === n - 1) { out = new Blob(out ? [out, ...parts] : parts); parts = []; }
+    if (onp) onp((i + 1) / n);
+  }
+  return { meta, blob: new Blob([out], { type: meta.t || "application/octet-stream" }) };
+}
+async function unlockBytes(c, pw) {   // format 1
   const iter = new DataView(c.buffer, c.byteOffset).getUint32(8);
   let plain;
   try { plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: c.slice(28, 40) }, await lockKey(pw, c.slice(12, 28), iter), c.slice(40))); }
@@ -1337,9 +1388,9 @@ async function unlockBytes(c, pw) {
 }
 function b64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
 function selfOpeningHTML(container, displayName) {
-  // A small stand-alone page: password box + decrypt with the browser's built-in WebCrypto. No internet needed.
+  // A small stand-alone page: password box, Argon2id and WebCrypto, all inside the file. No internet needed.
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:">
 <title>Locked file</title><style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#05070e;color:#e7ecff;font:16px/1.5 system-ui,"Segoe UI",sans-serif}
 main{width:min(440px,calc(100vw - 32px));border:1px solid rgba(54,226,255,.35);border-radius:8px;padding:26px;background:#0a0f1f;box-shadow:0 0 40px rgba(54,226,255,.12)}
@@ -1350,9 +1401,11 @@ button,a.b{display:inline-block;margin-top:12px;min-height:46px;padding:0 20px;b
 <h1>🔒 LOCKED FILE</h1><p>This file is protected with a password. Enter it to open: everything happens in this browser, offline.</p>
 <input id="pw" type="password" placeholder="Password" autocomplete="off" autofocus>
 <button id="go" type="button">UNLOCK</button><div id="m"></div>
-<p style="margin:18px 0 0;font-size:12px">Made with JoziSec Cloak · AES-256-GCM, PBKDF2-SHA256</p></main>
+<p style="margin:18px 0 0;font-size:12px">Made with JoziSec Cloak · AES-256-GCM, Argon2id</p></main>
 <script id="aidc-data" type="application/octet-stream">${b64(container)}</script>
 <script>
+${ARGON2ID.toString()}
+${CLOAK_UNLOCK2.toString()}
 (function(){
 var M=document.getElementById("m");
 function ub(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
@@ -1360,14 +1413,9 @@ async function go(){
   M.className="";M.textContent="Unlocking…";
   try{
     if(!window.crypto||!crypto.subtle)throw new Error("This browser can't unlock files here. Try Chrome, Edge, Firefox or Safari on a computer.");
-    var c=ub(document.getElementById("aidc-data").textContent.trim()),pw=document.getElementById("pw").value;
-    var iter=new DataView(c.buffer).getUint32(8);
-    var base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
-    var key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:c.slice(12,28),iterations:iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
-    var p;try{p=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:c.slice(28,40)},key,c.slice(40)))}catch(e){throw new Error("Wrong password.")}
-    var hl=new DataView(p.buffer).getUint32(0),meta=JSON.parse(new TextDecoder().decode(p.slice(4,4+hl)));
-    var blob=new Blob([p.slice(4+hl)],{type:meta.t||"application/octet-stream"}),a=document.createElement("a");
-    a.href=URL.createObjectURL(blob);a.download=meta.n||"file";a.className="b";a.textContent="SAVE "+(meta.n||"FILE");
+    var r=await CLOAK_UNLOCK2(new Blob([ub(document.getElementById("aidc-data").textContent.trim())]),document.getElementById("pw").value);
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(r.blob);a.download=r.meta.n||"file";a.className="b";a.textContent="SAVE "+(r.meta.n||"FILE");
     M.className="ok";M.textContent="Unlocked. ";M.appendChild(document.createElement("br"));M.appendChild(a);a.click();
   }catch(e){M.className="bad";M.textContent=e.message}
 }
@@ -1376,13 +1424,14 @@ document.getElementById("pw").addEventListener("keydown",function(e){if(e.key===
 })();
 <\/script></body></html>`;
 }
+const LOCK_HTML_MAX = 300e6;   // a self-opening file is decoded whole in the other person's browser
 TOOL_INIT.lock = () => {
   let files = [], fmt = "html", ulFile = null;
   segPick($("#t-lock .seg.big"), "lk", (m) => { $("#lk-lock").hidden = m !== "lock"; $("#lk-unlock").hidden = m !== "unlock"; });
   segPick($("#lk-lock .seg"), "fmt", (f) => { fmt = f; help(); });
   function help() {
-    $("#lk-fmthelp").textContent = fmt === "html" ? "The other person double-clicks it and types the password in their browser, on a computer or Android. They don't need this app. (On iPhone, use .LOCKED with this app instead.)"
-      : "Opened with this app (UNLOCK A FILE) on any phone or computer. Smaller than the self-opening file.";
+    $("#lk-fmthelp").textContent = fmt === "html" ? "The other person double-clicks it and types the password in their browser, on a computer or Android. They don't need this app. Up to 300 MB. (On iPhone, use .LOCKED with this app instead.)"
+      : "Opened with this app (UNLOCK A FILE) on any phone or computer. Best for big files, and smaller than the self-opening file.";
   }
   help();
   $("#lk-pick").onclick = () => $("#lk-file").click();
@@ -1402,12 +1451,15 @@ TOOL_INIT.lock = () => {
   }
   ["lk-pw", "lk-pw2", "ul-pw"].forEach((id) => ($("#" + id).oninput = check));
   $("#lk-go").onclick = async () => {
-    const out = $("#lk-out"); out.hidden = false; out.className = "result"; out.textContent = "Locking… (this takes a second on purpose, to slow down password guessing)";
+    const out = $("#lk-out"); out.hidden = false; out.className = "result"; out.textContent = "Locking… (the first second is on purpose: it makes password guessing slow)";
     try {
       let blob, name;
       if (files.length === 1) { blob = files[0]; name = files[0].name; } else { blob = await makeZip(files.map((f, i) => ({ name: uniqueNames(files.map((x) => x.name))[i], blob: f }))); name = "files.zip"; }
-      const c = await lockBytes(new Uint8Array(await blob.arrayBuffer()), { n: name, t: blob.type || "", s: blob.size, v: 1 }, $("#lk-pw").value);
-      const res = fmt === "html" ? new Blob([selfOpeningHTML(c, name)], { type: "text/html" }) : new Blob([c], { type: "application/octet-stream" });
+      if (fmt === "html" && blob.size > LOCK_HTML_MAX) throw new Error(`a self-opening file can hold up to ${fmtBytes(LOCK_HTML_MAX)}. Choose .LOCKED FILE for bigger files.`);
+      const big = blob.size > 20e6;
+      const c = await lockBlob(blob, { n: name.slice(0, 200), t: blob.type || "", s: blob.size, v: 2 }, $("#lk-pw").value,
+        big ? (f) => { out.textContent = `Locking… ${Math.round(f * 100)}%`; } : null);
+      const res = fmt === "html" ? new Blob([selfOpeningHTML(new Uint8Array(await c.arrayBuffer()), name)], { type: "text/html" }) : new Blob([c], { type: "application/octet-stream" });
       const outName = name + (fmt === "html" ? ".locked.html" : ".locked");
       out.innerHTML = `<b>LOCKED ✓</b> ${esc(outName)} · ${fmtBytes(res.size)}<div id="lk-sv"></div>`;
       saveBar($("#lk-sv"), res, outName, "Send the file however you like. Share the password separately.");
@@ -1420,14 +1472,21 @@ TOOL_INIT.lock = () => {
   $("#ul-go").onclick = async () => {
     const out = $("#ul-out"); out.hidden = false; out.className = "result"; out.textContent = "Unlocking…";
     try {
-      let c = new Uint8Array(await ulFile.arrayBuffer());
-      if (!LOCK_MAGIC.every((b, i) => c[i] === b)) { // a self-opening .html: take the locked data out of it
-        const m = /<script id="aidc-data" type="application\/octet-stream">([A-Za-z0-9+/=\s]+)<\/script>/.exec(new TextDecoder().decode(c));
+      const pw = $("#ul-pw").value, magic = (b) => new TextDecoder().decode(b.subarray(0, 8));
+      let src = ulFile, start = new Uint8Array(await src.slice(0, 8).arrayBuffer());
+      if (magic(start) !== "CLOAKLK2" && magic(start) !== "AIDCLCK1") { // a self-opening .html: take the locked data out of it
+        const m = /<script id="aidc-data" type="application\/octet-stream">([A-Za-z0-9+/=\s]+)<\/script>/.exec(await src.text());
         if (!m) throw new Error("This isn't a file locked with this app.");
-        const b = atob(m[1].replace(/\s/g, "")); c = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) c[i] = b.charCodeAt(i);
+        const b = atob(m[1].replace(/\s/g, "")), c = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) c[i] = b.charCodeAt(i);
+        src = new Blob([c]); start = c.subarray(0, 8);
       }
-      const { meta, data } = await unlockBytes(c, $("#ul-pw").value);
-      const blob = new Blob([data], { type: meta.t || "application/octet-stream" });
+      let meta, blob;
+      if (magic(start) === "CLOAKLK2") {
+        ({ meta, blob } = await CLOAK_UNLOCK2(src, pw, src.size > 20e6 ? (f) => { out.textContent = `Unlocking… ${Math.round(f * 100)}%`; } : null));
+      } else {
+        const r = await unlockBytes(new Uint8Array(await src.arrayBuffer()), pw); meta = r.meta;
+        blob = new Blob([r.data], { type: meta.t || "application/octet-stream" });
+      }
       out.innerHTML = `<b>UNLOCKED ✓</b> ${esc(meta.n)} · ${fmtBytes(blob.size)}<div id="ul-sv"></div>`;
       saveBar($("#ul-sv"), blob, meta.n || "file"); $("#ul-pw").value = ""; check();
     } catch (e) { out.className = "result bad"; out.textContent = e.message || String(e); }

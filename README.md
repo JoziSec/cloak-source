@@ -21,7 +21,7 @@ You don't have to take this on trust: the code is all here, and you can open you
 | PDF Tools | Merge, split, reorder, rotate, sign, add text or the date, photos to PDF, shrink. |
 | Doc Scanner | Photograph pages, straighten them and save a clean PDF or JPGs. |
 | Convert | HEIC to JPG/PNG/WebP, resize to an exact size for banners and posts, shrink under a file size. |
-| Lock | Password-protect any file with AES-256-GCM, including a self-opening HTML file. |
+| Lock | Password-protect any file with AES-256-GCM and Argon2id, including a self-opening HTML file. |
 | Passwords | Strong passwords and passphrases, and a strength check. |
 | QR | Make QR codes and see where a QR code really leads before you open it. |
 

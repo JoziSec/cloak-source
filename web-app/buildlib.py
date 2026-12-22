@@ -29,7 +29,7 @@ def assemble(template, wasm_path, wasm_exec_path, embed_vendor):
     reps = [("__FONTS__", css), ("__VEMBED__", vembed), ("__TOOLS_CSS__", open(P("tools.css")).read()), ("__THEME_CSS__", open(P("theme.css")).read()),
             ("__TOOLS_HTML__", open(P("tools.html")).read()), ("__MEMFS__", inline_js(open(P("memfs.js")).read())),
             ("__QRLIB__", inline_js(open(P("vendor", "qrcode.js")).read())), ("__WASMEXEC__", inline_js(open(wasm_exec_path).read())),
-            ("__TOOLS_JS__", inline_js(open(P("tools.js")).read())), ("__APPVERSION__", version),
+            ("__TOOLS_JS__", inline_js(open(P("argon2.js")).read() + "\n" + open(P("tools.js")).read())), ("__APPVERSION__", version),
             ("__WASM__", base64.b64encode(gzip.compress(open(wasm_path, "rb").read(), 9, mtime=0)).decode())]
     for k, v in reps:
         assert page.count(k) >= 1, k

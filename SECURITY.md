@@ -21,7 +21,7 @@ Examples of things worth reporting:
 - the app sending any file, file contents, password or personal data off the device
 - the app loading code or content from another site
 - a cleaned copy that still contains data the app says it removed
-- weaknesses in Lock (AES-256-GCM with PBKDF2) or in the self-opening locked file
+- weaknesses in Lock (AES-256-GCM with Argon2id; PBKDF2 for files made before v0.2.1) or in the self-opening locked file
 - cross-site scripting from a file's contents, a QR code or a file name
 
 Not security problems: the AI-detection results being wrong (they are signals, not proof; please open a normal issue), or attacks that need someone to already control your device or browser.

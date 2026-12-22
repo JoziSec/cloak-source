@@ -148,7 +148,7 @@ try:
     pg.click("#lk-lock .seg [data-fmt=locked]")
     pg.click("#lk-go"); pg.locator("#lk-out button", has_text="SAVE TO…").wait_for(timeout=60000)
     p, n = dl(pg, lambda: pg.locator("#lk-out button", has_text="SAVE TO…").click(), "x.locked")
-    b = open(p, "rb").read(); ok("lock: .locked file, encrypted", b[:8] == b"AIDCLCK1" and b"%PDF" not in b and n == "sample.pdf.locked", n)
+    b = open(p, "rb").read(); ok("lock: .locked file, encrypted", b[:8] == b"CLOAKLK2" and b"%PDF" not in b and n == "sample.pdf.locked", n)
     pg.click("#t-lock [data-lk=unlock]"); pg.set_input_files("#ul-file", p); pg.fill("#ul-pw", "wrong"); pg.click("#ul-go")
     pg.wait_for_function("() => /Wrong/.test(document.querySelector('#ul-out').textContent)", timeout=60000); ok("unlock: wrong password refused", True)
     pg.fill("#ul-pw", "correct horse battery"); pg.click("#ul-go"); pg.locator("#ul-out button", has_text="SAVE TO…").wait_for(timeout=60000)

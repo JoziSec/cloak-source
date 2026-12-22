@@ -320,57 +320,307 @@ TOOL_INIT.redact = () => {
 // Pure image maths, kept outside TOOL_INIT so it can be tested on its own.
 const SCAN = (() => {
   const SRC_MAX = 4096, OUT_MAX = 2480;
-  // Find the page: on a small grey copy, the page is the biggest bright area (paper on a darker surface).
-  // Its four corners are the points furthest towards each corner of the photo.
+  // ---- page detection ----
+  // On a small copy of the photo, several "is this paper?" maps are made: brightness, paper-likeness (bright and
+  // colourless), difference from the surface around the edges of the photo, and areas closed in by edges (which
+  // works for white paper on a white desk). Every big blob in every map is turned into its best four-sided outline.
+  // Straight edges in the photo are also joined, four at a time, into outlines; that copes with shadows and busy
+  // surfaces. The outline that looks most like a sheet of paper wins: its sides run along real edges with the
+  // bright side facing in and a change of colour across them, its inside is light and colourless, and its angles
+  // are sensible. The winning edges are then lined up with the paper's real edges on a
+  // larger copy, so the corners land on the corners.
+  const WORK = 480, FINE = 1200; const MIN = 0.3, CON = 14;   // lowest score that counts as found; colour change (0-441) that fully counts across a side
   function detect(cv) {
-    const W = cv.width, H = cv.height, k = Math.min(1, 360 / Math.max(W, H));
-    const w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-    const t = document.createElement("canvas"); t.width = w; t.height = h;
-    const tc = t.getContext("2d", { willReadFrequently: true }); tc.drawImage(cv, 0, 0, w, h);
-    const d = tc.getImageData(0, 0, w, h).data, g = new Float32Array(w * h), b = new Float32Array(w * h);
-    for (let i = 0; i < w * h; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { // 5x5 blur, so text doesn't break the page apart
-      let s = 0, n = 0;
-      for (let dy = -2; dy <= 2; dy++) { const yy = y + dy; if (yy < 0 || yy >= h) continue; for (let dx = -2; dx <= 2; dx++) { const xx = x + dx; if (xx < 0 || xx >= w) continue; s += g[yy * w + xx]; n++; } }
-      b[y * w + x] = s / n;
+    const W = cv.width, H = cv.height, fallback = whole(W, H, 0.04);
+    const s = Math.min(1, WORK / Math.max(W, H)), w = Math.max(16, Math.round(W * s)), h = Math.max(16, Math.round(H * s)), n = w * h;
+    const px = pixels(cv, w, h);
+    const L = new Float32Array(n), C = new Float32Array(n), R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+      R[i] = r; G[i] = g; B[i] = b; L[i] = 0.299 * r + 0.587 * g + 0.114 * b; C[i] = Math.max(r, g, b) - Math.min(r, g, b);
     }
-    const hist = new Float64Array(256); for (let i = 0; i < w * h; i++) hist[Math.min(255, b[i] | 0)]++;
-    let sum = 0; for (let i = 0; i < 256; i++) sum += i * hist[i];
-    let sB = 0, wB = 0, best = -1, thr = 128;   // Otsu's threshold
-    for (let i = 0; i < 256; i++) {
-      wB += hist[i]; if (!wB) continue; const wF = w * h - wB; if (!wF) break;
-      sB += i * hist[i]; const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
-      if (v > best) { best = v; thr = i; }
+    const Lb = blur(blur(L, w, h, 2), w, h, 2), Cb = blur(C, w, h, 2), Rb = blur(R, w, h, 2), Gb = blur(G, w, h, 2), Bb = blur(B, w, h, 2);
+    const grad = gradient(Lb, w, h), gradC = gradient(Cb, w, h);
+    const E = new Float32Array(n); for (let i = 0; i < n; i++) E[i] = Math.max(grad[i], gradC[i] * 0.7);
+    const eMax = percentile(E, 0.995) || 1;
+    // the surface: the typical colour of a thin ring round the photo's edge
+    const ring = []; const m = Math.max(2, Math.round(Math.min(w, h) * 0.03));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (x < m || y < m || x >= w - m || y >= h - m) ring.push(y * w + x);
+    const med = (A) => { const v = ring.map((i) => A[i]).sort((a, b) => a - b); return v[v.length >> 1]; };
+    const bg = [med(Rb), med(Gb), med(Bb)];
+    const P = new Float32Array(n), D = new Float32Array(n);
+    for (let i = 0; i < n; i++) { P[i] = Lb[i] - 1.5 * Cb[i]; D[i] = Math.hypot(Rb[i] - bg[0], Gb[i] - bg[1], Bb[i] - bg[2]); }
+    // thin edges with their direction (pointing to the brighter side), for straight lines and for checking sides
+    const GX = new Float32Array(n), GY = new Float32Array(n), GM = new Float32Array(n);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x, A = Lb;
+      const gx = (A[i - w + 1] + 2 * A[i + 1] + A[i + w + 1] - A[i - w - 1] - 2 * A[i - 1] - A[i + w - 1]) / 4, gy = (A[i + w - 1] + 2 * A[i + w] + A[i + w + 1] - A[i - w - 1] - 2 * A[i - w] - A[i - w + 1]) / 4;
+      GX[i] = gx; GY[i] = gy; GM[i] = Math.hypot(gx, gy); }
+    const gT = Math.max(2.5, percentile(GM, 0.80) * 0.6), EDGE = new Uint8Array(n);
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x, m = GM[i]; if (m < gT) continue;
+      const ux = GX[i] / m, uy = GY[i] / m, a = sampleMag(x + ux, y + uy), b = sampleMag(x - ux, y - uy); if (m >= a && m >= b) EDGE[i] = 1; }
+    function sampleMag(x, y) { const xi = Math.round(x), yi = Math.round(y); return GM[yi * w + xi]; }
+    const Lhi = percentile(Lb, 0.98) || 255;
+    // How much of each side runs along a real edge whose bright side faces inwards; the weakest side counts most.
+    function sides(q) {
+      const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4; let prod = 1, mn = 1;
+      for (let k = 0; k < 4; k++) { const a = q[k], b = q[(k + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 6) return 0;
+        let nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len; if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) { nx = -nx; ny = -ny; }
+        const steps = Math.min(80, Math.max(12, Math.round(len / 2))); let hit = 0, tot = 0;
+        for (let t = 0; t < steps; t++) { const f = 0.04 + 0.92 * t / (steps - 1), x0 = a[0] + (b[0] - a[0]) * f, y0 = a[1] + (b[1] - a[1]) * f;
+          if (x0 < 2 || y0 < 2 || x0 > w - 3 || y0 > h - 3) continue; tot++;
+          for (let d = -2; d <= 2; d++) { const x = Math.round(x0 + nx * d), y = Math.round(y0 + ny * d); if (x < 0 || y < 0 || x >= w || y >= h) continue; const i = y * w + x;
+            if (EDGE[i] && (GX[i] * nx + GY[i] * ny) > 0.85 * GM[i]) { hit++; break; } } }
+        if (tot < steps * 0.5) return 0;   // a side mostly outside the photo cannot be checked
+        // the colour just inside must differ from just outside: a line of text or a marble vein has the same on both sides
+        const io = [[0, 0, 0, 0], [0, 0, 0, 0]];
+        for (let t = 0; t < 24; t++) { const f = 0.08 + 0.84 * t / 23, x0 = a[0] + (b[0] - a[0]) * f, y0 = a[1] + (b[1] - a[1]) * f;
+          for (const [side, d0] of [[0, 1], [1, -1]]) for (let d = 4; d <= 10; d += 2) { const x = Math.round(x0 + nx * d * d0), y = Math.round(y0 + ny * d * d0);
+            if (x < 0 || y < 0 || x >= w || y >= h) continue; const i = y * w + x; io[side][0] += Rb[i]; io[side][1] += Gb[i]; io[side][2] += Bb[i]; io[side][3]++; } }
+        let con = 0; if (io[0][3] && io[1][3]) for (let k2 = 0; k2 < 3; k2++) con += (io[0][k2] / io[0][3] - io[1][k2] / io[1][3]) ** 2;
+        con = Math.sqrt(con);
+        const c = hit / tot * Math.min(1, con / CON); prod *= c; mn = Math.min(mn, c); }
+      return Math.sqrt(prod) ** 0.5 * (0.5 + 0.5 * mn);
     }
-    const lab = new Int32Array(w * h), q = new Int32Array(w * h); let bestN = 0, bestL = 0, L = 0;
-    for (let s0 = 0; s0 < w * h; s0++) {
-      if (lab[s0] || b[s0] <= thr) continue; L++; let qh = 0, qt = 0, n = 0; q[qt++] = s0; lab[s0] = L;
-      while (qh < qt) {
-        const p = q[qh++]; n++; const x = p % w, y = (p / w) | 0;
-        if (x > 0 && !lab[p - 1] && b[p - 1] > thr) { lab[p - 1] = L; q[qt++] = p - 1; }
-        if (x < w - 1 && !lab[p + 1] && b[p + 1] > thr) { lab[p + 1] = L; q[qt++] = p + 1; }
-        if (y > 0 && !lab[p - w] && b[p - w] > thr) { lab[p - w] = L; q[qt++] = p - w; }
-        if (y < h - 1 && !lab[p + w] && b[p + w] > thr) { lab[p + w] = L; q[qt++] = p + w; }
+    // Inside a sheet: light (for this photo) and nearly colourless.
+    function inner(q) {
+      const frac = area(q) / n; if (frac < 0.012 || frac > 0.97 || !convex(q) || !angleOK(q)) return 0;
+      let sl = 0, sc = 0, k = 0;
+      for (let u = 0.1; u < 0.95; u += 0.1) for (let v = 0.1; v < 0.95; v += 0.1) {
+        const x = Math.round((q[0][0] * (1 - u) + q[1][0] * u) * (1 - v) + (q[3][0] * (1 - u) + q[2][0] * u) * v), y = Math.round((q[0][1] * (1 - u) + q[1][1] * u) * (1 - v) + (q[3][1] * (1 - u) + q[2][1] * u) * v);
+        if (x < 0 || y < 0 || x >= w || y >= h) continue; sl += Lb[y * w + x]; sc += Cb[y * w + x]; k++; }
+      if (!k) return 0; const rel = sl / k / Lhi, col = sc / k;
+      const paper = Math.min(1, Math.max(0, (rel - 0.4) / 0.35)) * Math.min(1, Math.max(0, 1 - (col - 18) / 50));
+      return (0.3 + 0.7 * paper) * Math.min(1, frac / 0.03) * (0.9 + 0.1 * Math.min(1, frac / 0.4));
+    }
+    // Straight lines (Hough, keeping which side is brighter), then every four of them that close a sensible shape.
+    function lineQuads() {
+      const TB = 180, D = Math.ceil(Math.hypot(w, h)), RB = 2 * D + 1, acc = new Uint16Array(TB * RB), cs = [], sn = [];
+      for (let t = 0; t < TB; t++) { cs.push(Math.cos(t * 2 * Math.PI / TB)); sn.push(Math.sin(t * 2 * Math.PI / TB)); }
+      for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; if (!EDGE[i]) continue;
+        let tb = Math.round(Math.atan2(GY[i], GX[i]) / (2 * Math.PI) * TB); 
+        for (let dt = -3; dt <= 3; dt++) { const t = ((tb + dt) % TB + TB) % TB, r = Math.round(x * cs[t] + y * sn[t]) + D; acc[t * RB + r]++; } }
+      const lines = [], minV = Math.max(14, Math.min(w, h) * 0.06), a2 = Float32Array.from(acc);
+      for (let k = 0; k < 40; k++) { let bi = 0, bv = 0; for (let i = 0; i < a2.length; i++) if (a2[i] > bv) { bv = a2[i]; bi = i; }
+        if (bv < minV) break; const t = (bi / RB) | 0, r = bi % RB - D; lines.push({ t, c: cs[t], s: sn[t], r });
+        for (let dt = -5; dt <= 5; dt++) { const tt = ((t + dt) % TB + TB) % TB; for (let dr = -8; dr <= 8; dr++) { const rr = r + dr + D; if (rr >= 0 && rr < RB) a2[tt * RB + rr] = 0; } } }
+      lines.sort((p, q2) => p.t - q2.t);
+      const out = [], L = lines.length, okTurn = (d) => { d = (d + TB) % TB; return d >= TB * 44 / 360 && d <= TB * 136 / 360; };
+      const meetL = (p, q2) => { const den = p.c * q2.s - p.s * q2.c; if (Math.abs(den) < 1e-6) return null; return [(p.r * q2.s - q2.r * p.s) / den, (p.c * q2.r - q2.c * p.r) / den]; };
+      for (let a = 0; a < L; a++) for (let b = a + 1; b < L; b++) { if (!okTurn(lines[b].t - lines[a].t)) continue;
+        for (let c = b + 1; c < L; c++) { if (!okTurn(lines[c].t - lines[b].t)) continue;
+          for (let d = c + 1; d < L; d++) { if (!okTurn(lines[d].t - lines[c].t) || !okTurn(lines[a].t - lines[d].t)) continue;
+            const ls = [lines[a], lines[b], lines[c], lines[d]], q = [];
+            for (let k = 0; k < 4; k++) { const p = meetL(ls[k], ls[(k + 1) % 4]); if (!p) break; q.push(p); }
+            if (q.length < 4 || q.some(([x, y]) => x < -w * 0.02 || y < -h * 0.02 || x > w * 1.02 || y > h * 1.02)) continue;
+            const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+            if (ls.some((l) => cx * l.c + cy * l.s - l.r < 0)) continue;   // the bright side of every line must face inwards
+            out.push(q); } } }
+      return out;
+    }
+    const Lbg = blur(Lb, w, h, Math.max(6, Math.round(Math.min(w, h) * 0.08))), Loc = new Float32Array(n);
+    for (let i = 0; i < n; i++) Loc[i] = Lb[i] - Lbg[i];
+    const eT = Math.max(eMax * 0.12, otsu(E));
+    const masks = [above(Lb, otsu(Lb)), above(P, otsu(P)), above(D, Math.max(18, otsu(D))), enclosed(E, w, h, eT), enclosed(E, w, h, eT * 0.5), above(Loc, Math.max(5, otsu(Loc)))];
+    let best = null; const cands = [];
+    for (const raw of masks) {
+      const mk = close(raw, w, h, 2);
+      for (const comp of components(mk, w, h, n * 0.012, Lb, Cb)) {
+        const hull = convexHull(comp.edge);
+        if (hull.length < 4) continue;
+        const q = quadFromHull(hull);
+        if (!q) continue;
+        const sc0 = score(q, comp, E, eMax, w, h);
+        const sc = sc0 > 0 ? sides(q) * (0.5 + 0.5 * Math.min(1, sc0 / 0.5)) : 0;
+        if (sc > 0) cands.push({ q, sc, a: area(q), fill: Math.min(1, comp.size / area(q)) });
+        if (sc > (best ? best.sc : 0)) best = { q, sc };
       }
-      if (n > bestN) { bestN = n; bestL = L; }
     }
-    const fallback = whole(W, H, 0.04);
-    if (!bestL || bestN < w * h * 0.12) return { quad: fallback, found: false };
-    let tl = [0, 0, Infinity], tr = [0, 0, -Infinity], br = [0, 0, -Infinity], bl = [0, 0, Infinity];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (lab[y * w + x] !== bestL) continue;
-      const s = x + y, dd = x - y;
-      if (s < tl[2]) tl = [x, y, s]; if (s > br[2]) br = [x, y, s];
-      if (dd > tr[2]) tr = [x, y, dd]; if (dd < bl[2]) bl = [x, y, dd];
+    for (const q of lineQuads()) {
+      const sc = sides(q) * inner(q);
+      if (sc > 0) cands.push({ q, sc, a: area(q), fill: 1 });
+      if (sc > (best ? best.sc : 0)) best = { q, sc };
     }
-    let quad = [tl, tr, br, bl].map(([x, y]) => [Math.min(W, Math.max(0, (x + 0.5) / k)), Math.min(H, Math.max(0, (y + 0.5) / k))]);
-    // pull each corner a hair towards the middle, so no sliver of the surface underneath shows along the edges
-    const mx = quad.reduce((a, p) => a + p[0], 0) / 4, my = quad.reduce((a, p) => a + p[1], 0) / 4, pull = 0.006 * Math.hypot(W, H);
-    quad = quad.map(([x, y]) => { const d = Math.hypot(mx - x, my - y) || 1; return [x + (mx - x) / d * pull, y + (my - y) / d * pull]; });
-    const a = area(quad) / (W * H);
-    if (a < 0.12 || a > 0.995 || !convex(quad)) return { quad: fallback, found: false };
+    if (best) {   // a shadow or fold can split a page; if a bigger good shape holds the winner, it is the whole sheet
+      const inside = (p, quad) => { let sg = 0; for (let i = 0; i < 4; i++) { const [ax, ay] = quad[i], [bx, by] = quad[(i + 1) % 4];
+        const z = (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax), t = Math.sign(z) || 0; if (Math.abs(z) < 2 * Math.hypot(bx - ax, by - ay)) continue; if (sg && t !== sg) return false; sg = t; } return true; };
+      for (const c of cands.sort((a, b) => b.a - a.a)) {
+        if (c.a > area(best.q) * 1.15 && c.fill > 0.8 && c.sc >= best.sc * 0.85 && best.q.filter((p) => inside(p, c.q)).length >= 3) { best = c; break; }
+      }
+    }
+    if (!best || best.sc < MIN) return { quad: fallback, found: false };
+    let quad = order(best.q.map(([x, y]) => [x / s, y / s]));
+    quad = refine(cv, quad) || quad;
+    // a hair inwards, so no sliver of the surface shows along the edges
+    const mx = quad.reduce((a, p) => a + p[0], 0) / 4, my = quad.reduce((a, p) => a + p[1], 0) / 4, pull = 0.003 * Math.hypot(W, H);
+    quad = quad.map(([x, y]) => { const d = Math.hypot(mx - x, my - y) || 1; return [Math.min(W, Math.max(0, x + (mx - x) / d * pull)), Math.min(H, Math.max(0, y + (my - y) / d * pull))]; });
+    if (!convex(quad) || area(quad) < W * H * 0.01) return { quad: fallback, found: false };
     return { quad, found: true };
   }
+  function pixels(cv, w, h) {
+    const t = document.createElement("canvas"); t.width = w; t.height = h;
+    const c = t.getContext("2d", { willReadFrequently: true }); c.imageSmoothingQuality = "high"; c.drawImage(cv, 0, 0, w, h);
+    return c.getImageData(0, 0, w, h).data;
+  }
+  function blur(A, w, h, r) {   // box blur, rows then columns
+    const T = new Float32Array(A.length), O = new Float32Array(A.length);
+    for (let y = 0; y < h; y++) { let s = 0, c = 0; const o = y * w;
+      for (let x = -r; x < w; x++) { if (x + r < w) { s += A[o + x + r]; c++; } if (x - r - 1 >= 0) { s -= A[o + x - r - 1]; c--; } if (x >= 0) T[o + x] = s / c; } }
+    for (let x = 0; x < w; x++) { let s = 0, c = 0;
+      for (let y = -r; y < h; y++) { if (y + r < h) { s += T[(y + r) * w + x]; c++; } if (y - r - 1 >= 0) { s -= T[(y - r - 1) * w + x]; c--; } if (y >= 0) O[y * w + x] = s / c; } }
+    return O;
+  }
+  function gradient(A, w, h) {  // Sobel magnitude
+    const O = new Float32Array(A.length);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, a = A[i - w - 1], b = A[i - w], c = A[i - w + 1], d = A[i - 1], f = A[i + 1], g = A[i + w - 1], k = A[i + w], l = A[i + w + 1];
+      O[i] = Math.hypot(c + 2 * f + l - a - 2 * d - g, g + 2 * k + l - a - 2 * b - c) / 4;
+    }
+    return O;
+  }
+  function percentile(A, p) { const s = Float32Array.from(A).sort(); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; }
+  function otsu(A) {
+    let lo = Infinity, hi = -Infinity; for (const v of A) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (hi - lo < 1e-6) return hi;
+    const bins = 256, hist = new Float64Array(bins), k = (bins - 1) / (hi - lo);
+    for (const v of A) hist[Math.round((v - lo) * k)]++;
+    let sum = 0; for (let i = 0; i < bins; i++) sum += i * hist[i];
+    let sB = 0, wB = 0, best = -1, t = 0;
+    for (let i = 0; i < bins; i++) { wB += hist[i]; if (!wB) continue; const wF = A.length - wB; if (!wF) break; sB += i * hist[i];
+      const v = wB * wF * (sB / wB - (sum - sB) / wF) ** 2; if (v > best) { best = v; t = i; } }
+    return lo + t / k;
+  }
+  function above(A, t) { const M = new Uint8Array(A.length); for (let i = 0; i < A.length; i++) M[i] = A[i] > t ? 1 : 0; return M; }
+  // Everything not reachable from the photo's border without crossing an edge.
+  function enclosed(E, w, h, t) {
+    const edge = dilate(above(E, t), w, h, 1), out = new Uint8Array(w * h), q = new Int32Array(w * h); let qt = 0;
+    const push = (i) => { if (!out[i] && !edge[i]) { out[i] = 1; q[qt++] = i; } };
+    for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    for (let qh = 0; qh < qt; qh++) { const i = q[qh], x = i % w, y = (i / w) | 0;
+      if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (y > 0) push(i - w); if (y < h - 1) push(i + w); }
+    const M = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) M[i] = out[i] ? 0 : 1; return M;
+  }
+  function dilate(M, w, h, r) { return morph(M, w, h, r, 1); }
+  function erode(M, w, h, r) { return morph(M, w, h, r, 0); }
+  function morph(M, w, h, r, grow) {   // square structuring element, separable
+    const T = new Uint8Array(M.length), O = new Uint8Array(M.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = grow ? 0 : 1;
+      for (let d = -r; d <= r; d++) { const xx = Math.min(w - 1, Math.max(0, x + d)); const b = M[y * w + xx]; if (grow ? b : !b) { v = grow; break; } } T[y * w + x] = v; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = grow ? 0 : 1;
+      for (let d = -r; d <= r; d++) { const yy = Math.min(h - 1, Math.max(0, y + d)); const b = T[yy * w + x]; if (grow ? b : !b) { v = grow; break; } } O[y * w + x] = v; }
+    return O;
+  }
+  function close(M, w, h, r) { return erode(dilate(M, w, h, r), w, h, r); }
+  // Connected blobs bigger than min, each with its outline pixels.
+  function components(M, w, h, min, Lv, Cv) {
+    const lab = new Int32Array(w * h), q = new Int32Array(w * h), out = []; let L = 0;
+    for (let s0 = 0; s0 < w * h; s0++) {
+      if (!M[s0] || lab[s0]) continue; L++; let qt = 0; q[qt++] = s0; lab[s0] = L; const edge = []; let sl = 0, sc = 0;
+      for (let qh = 0; qh < qt; qh++) { const i = q[qh], x = i % w, y = (i / w) | 0; sl += Lv[i]; sc += Cv[i];
+        let border = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1]) {
+          if (j < 0) continue; if (!M[j]) border = true; else if (!lab[j]) { lab[j] = L; q[qt++] = j; } }
+        if (border) edge.push([x, y]); }
+      if (qt >= min) out.push({ size: qt, edge, light: sl / qt, colour: sc / qt });
+    }
+    return out;
+  }
+  function convexHull(pts) {
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (p.length < 3) return p;
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  // The four-sided shape that hugs a convex outline: keep removing the side whose removal (extending its two
+  // neighbours until they meet) adds the least area.
+  function quadFromHull(hull) {
+    let p = hull.slice();
+    const isect = (a, b, c, d) => { const x1 = b[0] - a[0], y1 = b[1] - a[1], x2 = d[0] - c[0], y2 = d[1] - c[1], den = x1 * y2 - y1 * x2;
+      if (Math.abs(den) < 1e-9) return null; const t = ((c[0] - a[0]) * y2 - (c[1] - a[1]) * x2) / den; return [a[0] + t * x1, a[1] + t * y1, t]; };
+    const tri = (a, b, c) => Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    while (p.length > 4) {
+      const k = p.length; let bi = -1, bx = null, ba = Infinity;
+      for (let i = 0; i < k; i++) {
+        const a = p[(i - 1 + k) % k], b = p[i], c = p[(i + 1) % k], d = p[(i + 2) % k], X = isect(a, b, d, c);
+        if (!X || X[2] < 1) continue;   // the neighbours must meet beyond the side, not behind it
+        const ad = tri(b, X, c); if (ad < ba) { ba = ad; bi = i; bx = [X[0], X[1]]; }
+      }
+      if (bi < 0) {   // no side can be removed that way: drop the point that matters least
+        let mi = 0, mv = Infinity; for (let i = 0; i < k; i++) { const v = tri(p[(i - 1 + k) % k], p[i], p[(i + 1) % k]); if (v < mv) { mv = v; mi = i; } }
+        p.splice(mi, 1); continue;
+      }
+      const next = (bi + 1) % k; p[bi] = bx; p.splice(next, 1);
+    }
+    return p.length === 4 ? p : null;
+  }
+  function angleOK(q) {
+    for (let i = 0; i < 4; i++) { const a = q[(i + 3) % 4], b = q[i], c = q[(i + 1) % 4];
+      const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+      const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);
+      if (cos > 0.72 || cos < -0.72) return false; }   // every corner between about 44 and 136 degrees
+    return true;
+  }
+  // How much an outline looks like a sheet of paper.
+  function score(q, comp, E, eMax, w, h) {
+    const size = comp.size;
+    if (!convex(q) || !angleOK(q)) return 0;
+    const A = area(q), frac = A / (w * h); if (frac < 0.012 || frac > 0.97) return 0;
+    if (q.some(([x, y]) => x < -w * 0.02 || y < -h * 0.02 || x > w * 1.02 || y > h * 1.02)) return 0;
+    const fill = Math.min(1, size / A);
+    let es = 0, en = 0;   // how strong the edges are under the outline's sides
+    for (let i = 0; i < 4; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % 4], steps = Math.max(8, Math.round(Math.hypot(x2 - x1, y2 - y1) / 2));
+      for (let t = 0.05; t <= 0.95; t += 0.9 / steps) { const x = Math.round(x1 + (x2 - x1) * t), y = Math.round(y1 + (y2 - y1) * t);
+        let m = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h) m = Math.max(m, E[yy * w + xx]); }
+        es += Math.min(1, m / (eMax * 0.5)); en++; } }
+    const edge = en ? es / en : 0;
+    const onBorder = q.filter(([x, y]) => x < 2 || y < 2 || x > w - 3 || y > h - 3).length;
+    const sizeBonus = Math.min(1, frac / 0.04);   // tiny blobs are rarely the page
+    // paper is light and nearly colourless; boxes, books and tablecloths usually aren't
+    const paper = Math.min(1, Math.max(0, (comp.light - 70) / 110)) * Math.min(1, Math.max(0, 1 - (comp.colour - 18) / 50));
+    // shapes whose sides run along the photo's border are the surface, not a sheet lying on it
+    let along = 0; for (let i = 0; i < 4; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % 4];
+      if ((Math.abs(x1) < 3 && Math.abs(x2) < 3) || (Math.abs(y1) < 3 && Math.abs(y2) < 3) || (Math.abs(x1 - w) < 4 && Math.abs(x2 - w) < 4) || (Math.abs(y1 - h) < 4 && Math.abs(y2 - h) < 4)) along++; }
+    return fill ** 3 * (0.25 + 0.75 * edge) * sizeBonus * (0.3 + 0.7 * paper) * (onBorder >= 2 ? 0.4 : 1) * (along ? 0.25 : 1);
+  }
+  function order(q) {   // top-left, top-right, bottom-right, bottom-left
+    const cx = q.reduce((a, p) => a + p[0], 0) / 4, cy = q.reduce((a, p) => a + p[1], 0) / 4;
+    const s = q.slice().sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+    let start = 0; for (let i = 1; i < 4; i++) if (s[i][0] + s[i][1] < s[start][0] + s[start][1]) start = i;
+    return [0, 1, 2, 3].map((i) => s[(start + i) % 4]);
+  }
+  // Line each side up with the strongest edge near it on a larger copy, then intersect the four lines.
+  function refine(cv, quad) {
+    const W = cv.width, H = cv.height, s = Math.min(1, FINE / Math.max(W, H)), w = Math.round(W * s), h = Math.round(H * s);
+    const px = pixels(cv, w, h), L = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) L[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    const G = gradient(blur(L, w, h, 1), w, h), q = quad.map(([x, y]) => [x * s, y * s]), reach = Math.max(4, Math.hypot(w, h) * 0.012);
+    const lines = [];
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]); if (len < 10) return null;
+      const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len, nx = -ty, ny = tx, pts = [];
+      for (let k = 1; k < 40; k++) { const t = 0.1 + 0.8 * k / 40, x0 = a[0] + (b[0] - a[0]) * t, y0 = a[1] + (b[1] - a[1]) * t;
+        let bv = 0, bd = 0; for (let d = -reach; d <= reach; d += 0.5) { const x = Math.round(x0 + nx * d), y = Math.round(y0 + ny * d);
+          if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue; const v = G[y * w + x]; if (v > bv) { bv = v; bd = d; } }
+        if (bv > 4) pts.push([x0 + nx * bd, y0 + ny * bd, bd]); }
+      if (pts.length < 10) return null;
+      const md = pts.map((p) => p[2]).sort((u, v) => u - v)[pts.length >> 1];   // keep points that agree with the majority
+      const good = pts.filter((p) => Math.abs(p[2] - md) < Math.max(1.5, reach * 0.25)); if (good.length < 8) return null;
+      lines.push(fitLine(good));
+    }
+    const out = [];
+    for (let i = 0; i < 4; i++) { const p = meet(lines[(i + 3) % 4], lines[i]); if (!p) return null; out.push([p[0] / s, p[1] / s]); }
+    const moved = Math.max(...out.map((p, i) => Math.hypot(p[0] - quad[i][0], p[1] - quad[i][1])));
+    return convex(out) && moved < Math.hypot(W, H) * 0.03 ? out : null;
+  }
+  function fitLine(pts) {   // total least squares: a point and a direction
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    let sxx = 0, sxy = 0, syy = 0; for (const [x, y] of pts) { sxx += (x - mx) ** 2; sxy += (x - mx) * (y - my); syy += (y - my) ** 2; }
+    const th = 0.5 * Math.atan2(2 * sxy, sxx - syy); return [mx, my, Math.cos(th), Math.sin(th)];
+  }
+  function meet(l1, l2) { const [x1, y1, a1, b1] = l1, [x2, y2, a2, b2] = l2, den = a1 * b2 - b1 * a2; if (Math.abs(den) < 1e-9) return null;
+    const t = ((x2 - x1) * b2 - (y2 - y1) * a2) / den; return [x1 + a1 * t, y1 + b1 * t]; }
   const whole = (W, H, m) => [[W * m, H * m], [W * (1 - m), H * m], [W * (1 - m), H * (1 - m)], [W * m, H * (1 - m)]];
   function area(p) { let s = 0; for (let i = 0; i < 4; i++) { const [x1, y1] = p[i], [x2, y2] = p[(i + 1) % 4]; s += x1 * y2 - x2 * y1; } return Math.abs(s) / 2; }
   function convex(p) {

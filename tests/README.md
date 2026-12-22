@@ -5,7 +5,7 @@ Browser tests that drive the real app in headless Chromium and check the results
 ## Setup (once)
 
 ```
-pip install playwright pillow numpy
+pip install playwright pillow numpy openpyxl python-pptx
 python3 -m playwright install chromium
 ```
 
@@ -35,7 +35,7 @@ Screenshots, downloaded files and logs go to `tests/out/` (not stored in git).
 
 ## Fixtures
 
-- `fixtures/fx/`: sample files full of made-up personal data and AI markers ("Alex", "Example Ltd", fake GPS, a fake C2PA manifest and so on).
+- `fixtures/fx/`: sample files full of made-up personal data and AI markers (the Excel, PowerPoint, M4A and WAV ones are made by `make_office_audio_fixtures.py`) ("Alex", "Example Ltd", fake GPS, a fake C2PA manifest and so on).
 - `fixtures/expected/`: what the cleaned copies of those files must be, byte for byte.
 - `fixtures/cfx/`: AI-generated and signed samples for the detection checks.
 - `fixtures/tk/`: PDFs (plain, locked, restricted) and a portrait photo for the tools.

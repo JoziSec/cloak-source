@@ -1,7 +1,7 @@
 {
   "name": "JoziSec Cloak",
   "short_name": "Cloak",
-  "description": "AI check and metadata cleaner for photos, GIFs, videos, MP3s, PDFs and Word files, plus redact, PDF, lock, convert, QR and password tools. Works offline; files never leave your device.",
+  "description": "AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, lock, convert, QR and password tools. Works offline; files never leave your device.",
   "start_url": "./",
   "scope": "./",
   "id": "./",
@@ -45,7 +45,15 @@
             "application/pdf",
             ".pdf",
             ".docx",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".m4a",
+            "audio/mp4",
+            ".wav",
+            "audio/wav",
+            ".xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation"
           ]
         }
       ]
@@ -90,6 +98,18 @@
         ],
         "audio/mpeg": [
           ".mp3"
+        ],
+        "audio/mp4": [
+          ".m4a"
+        ],
+        "audio/wav": [
+          ".wav"
+        ],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+          ".xlsx"
+        ],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
+          ".pptx"
         ]
       },
       "icons": [

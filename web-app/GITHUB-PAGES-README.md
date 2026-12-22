@@ -11,7 +11,7 @@ Works on phones and computers. Install it from the website link and it gets its 
 ### What you can do with it
 
 - **Check if a photo, video or song is AI-generated:** AI labels, Content Credentials (C2PA) and known AI tools such as Midjourney, DALL·E, Sora, Suno and Udio
-- **Remove metadata:** strip GPS location and EXIF data from photos, and hidden data from videos, PDFs, Word documents, MP3s and GIFs
+- **Remove metadata:** strip GPS location and EXIF data from photos, and hidden data from videos, audio (MP3, M4A, WAV), PDFs, Word, Excel and PowerPoint files, and GIFs
 - **Redact photos:** blur, pixelate or black out faces, number plates, addresses and text, with boxes, ovals or freehand shapes
 - **Scan documents:** photograph pages with your phone and get a straight, clean PDF or JPG, like a scanner
 - **PDF tools:** merge, split, reorder and rotate pages, sign a PDF, add text or the date, turn photos into a PDF, shrink a PDF
@@ -44,8 +44,12 @@ Saves a **clean copy** (your original is never changed) without:
 | Photos: JPG, PNG, WebP, GIF, HEIC, AVIF | GPS location, camera and serial numbers, owner and author names, dates, EXIF, XMP, IPTC, Content Credentials, AI tags, thumbnails, motion-photo clips and gain maps |
 | Videos: MP4, MOV | Location, device, dates, vendor data, and subtitle or telemetry tracks where drones and action cameras store GPS |
 | Music: MP3 | Song tags (ID3v1/v2, APE, Lyrics3): artist, album, comments, lyrics, cover art (which can carry its own camera data), ratings with email addresses, private data, XMP and Content Credentials |
+| Audio: M4A | Title, artist, comments, recording date, GPS location and cover art, as phones and voice-memo apps store them |
+| Audio: WAV | Tags (artist, comments, software), Broadcast WAV data (originator, recorder reference or serial, recording date), recorder notes (iXML), XMP, ID3 and Content Credentials. The sound and the file size stay exactly the same |
 | PDF | Author, creator, producer, dates, XMP and Content Credentials, including copies left by earlier saves |
 | Word: DOCX | Author, last editor, company, editing time, template path, comments, tracked changes (accepted), Content Credentials, and metadata in pasted photos |
+| Excel: XLSX | Author, last editor, company, the folder it was saved in, comment authors and their email addresses, printer name, custom properties, Content Credentials, and metadata in pasted photos. Hidden sheets and links to other files are pointed out (kept, so nothing breaks) |
+| PowerPoint: PPTX | Author, last editor, company, comment authors and their email addresses, printer name, custom properties, Content Credentials, and metadata in pasted photos. Speaker notes are pointed out (kept) |
 
 Pictures, video and audio are copied exactly, never re-compressed; photos stay the right way up and GIFs keep their animation.
 

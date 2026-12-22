@@ -12,17 +12,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="jozisec-favicon.png">
 <link rel="apple-touch-icon" href="jozisec-icon-apple-180.png">
-<meta name="description" content="AI check and metadata cleaner for photos, GIFs, videos, MP3s, PDFs and Word files, plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
+<meta name="description" content="AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
 <title>JoziSec Cloak: AI check, metadata remover & private file tools</title>
 <link rel="canonical" href="https://jozisec.github.io/cloak/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="JoziSec Cloak">
 <meta property="og:title" content="JoziSec Cloak: AI check, metadata remover & private file tools">
-<meta property="og:description" content="AI check and metadata cleaner for photos, GIFs, videos, MP3s, PDFs and Word files, plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
+<meta property="og:description" content="AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
 <meta property="og:url" content="https://jozisec.github.io/cloak/">
 <meta property="og:image" content="https://jozisec.github.io/cloak/jozisec-icon-512.png">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "JoziSec Cloak", "url": "https://jozisec.github.io/cloak/", "description": "AI check and metadata cleaner for photos, GIFs, videos, MP3s, PDFs and Word files, plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any (web browser): Windows, macOS, Linux, Android, iOS", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": true, "featureList": ["Check if an image, video or song is AI-generated (AI markers, Content Credentials / C2PA)", "Remove EXIF, GPS and hidden metadata from JPG, PNG, WebP, GIF, HEIC, AVIF, MP4, MOV, MP3, PDF and DOCX files", "Redact photos: blur, pixelate or black out faces and text", "Merge, split, rotate, sign and shrink PDFs, add text to a PDF", "Document scanner: turn photos of pages into a clean, straightened PDF", "Password-protect files with AES-256", "Convert HEIC to JPG, PNG or WebP and compress images", "QR code generator and QR code link checker", "Password and passphrase generator, password strength checker", "Works offline, files never leave the device"]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "JoziSec Cloak", "url": "https://jozisec.github.io/cloak/", "description": "AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any (web browser): Windows, macOS, Linux, Android, iOS", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": true, "featureList": ["Check if an image, video or song is AI-generated (AI markers, Content Credentials / C2PA)", "Remove EXIF, GPS and hidden metadata from JPG, PNG, WebP, GIF, HEIC, AVIF, MP4, MOV, MP3, PDF and DOCX files", "Redact photos: blur, pixelate or black out faces and text", "Merge, split, rotate, sign and shrink PDFs, add text to a PDF", "Document scanner: turn photos of pages into a clean, straightened PDF", "Password-protect files with AES-256", "Convert HEIC to JPG, PNG or WebP and compress images", "QR code generator and QR code link checker", "Password and passphrase generator, password strength checker", "Works offline, files never leave the device"]}</script>
 
 <style>
 __FONTS__
@@ -109,8 +109,8 @@ h1{margin:0;font:800 clamp(22px,4.4vw,34px)/1.08 var(--disp);letter-spacing:.04e
       <h2>DROP FILES TO SCAN</h2>
       <p>Detects AI-generation markers, Content Credentials and hidden personal data, then saves a clean copy. Your originals are never changed.</p>
       <button class="primary" id="pick" disabled>STARTING…</button>
-      <input type="file" id="file" multiple hidden accept="image/*,video/*,audio/mpeg,.mp3,.gif,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.mp4,.mov,.m4v,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-      <div class="types">JPG · PNG · WEBP · GIF · HEIC · AVIF · MP4 · MOV · MP3 · PDF · DOCX</div>
+      <input type="file" id="file" multiple hidden accept="image/*,video/*,audio/mpeg,.mp3,.gif,.jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.mp4,.mov,.m4v,.m4a,audio/mp4,audio/x-m4a,.wav,audio/wav,audio/x-wav,.pdf,.docx,.xlsx,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <div class="types">JPG · PNG · WEBP · GIF · HEIC · AVIF · MP4 · MOV · MP3 · M4A · WAV · PDF · DOCX · XLSX · PPTX</div>
       <div id="status" role="status"></div>
     </div>
     </div>
@@ -234,7 +234,7 @@ footer ul.can a:hover{text-decoration:underline}
 <footer class="wrap">
   <div class="grid">
     <section data-tab="clean"><h4>AI DETECTION</h4><p>Lists what each file says about its origin: AI-generation labels and settings, Content Credentials (who signed it, which tool made or edited it), camera details and editing software.</p><p>Signals, not proof: markers can be removed or faked, signatures aren't verified, and invisible watermarks such as SynthID can't be read.</p></section>
-    <section data-tab="clean"><h4>CLEANING</h4><p>Removes GPS, camera serials, names, dates, XMP, IPTC, Content Credentials and AI tags from photos, GIFs and videos, extra data tracks from videos, song tags, comments and cover art from MP3s, and author info, comments and tracked changes from PDF and Word files. Pictures, video and audio are copied exactly, never re-compressed.</p><p>It never changes what you can see (faces, text, signatures, watermarks): use Redact for that.</p><p id="savenote">On phones, HEIC files are saved inside a .zip and .mov videos as .mp4.</p></section>
+    <section data-tab="clean"><h4>CLEANING</h4><p>Removes GPS, camera serials, names, dates, XMP, IPTC, Content Credentials and AI tags from photos, GIFs and videos, extra data tracks from videos, song tags, comments and cover art from MP3s and M4A audio, tags, recorder notes and serial numbers from WAV recordings, author info, comments and tracked changes from PDF and Word files, and author, company, comment-author, folder and printer names from Excel and PowerPoint files. Pictures, video and audio are copied exactly, never re-compressed.</p><p>It never changes what you can see (faces, text, signatures, watermarks): use Redact for that.</p><p id="savenote">On phones, HEIC files are saved inside a .zip and .mov videos as .mp4.</p></section>
     <section data-tab="redact" hidden><h4>HOW IT WORKS</h4><p>The parts you cover are permanently replaced in the saved copy: nobody can remove the black box, blur or pixels to see what was underneath. Your original photo is never changed.</p><p>Black out is safest for text and numbers. Heavy blur or pixelation hides faces well, but small text can sometimes be guessed.</p></section>
     <section data-tab="redact" hidden><h4>THE SAVED PHOTO</h4><p>Saved at full size as a new photo with no hidden data: no GPS location, camera details, dates or AI tags. iPhone HEIC photos are saved as JPG.</p></section>
     <section data-tab="pdf" hidden><h4>WHAT YOU CAN DO</h4><p>Merge PDFs and photos, reorder, rotate, delete or extract pages, split into single pages, sign or add text such as your name or the date, and shrink big scans. Tap a page to see it large, exactly as it will be saved.</p></section>
@@ -350,7 +350,9 @@ const localSave = { save: async ({ filename, data }) => {
 if (LOCAL) $("#savenote").hidden = true;
 
 function counts(fields) { const c = { high: 0, medium: 0, low: 0, info: 0 }; for (const f of fields || []) c[f.risk]++; return c; }
-function sensitive(fields) { const c = counts(fields); return c.high + c.medium + c.low; }
+// "Check yourself" items (hidden sheets, speaker notes, links) are kept on purpose: they are reminders, not leftovers.
+const kept = (fields) => fields.filter((f) => f.group === "Check yourself");
+function sensitive(fields) { const c = counts(fields.filter((f) => f.group !== "Check yourself")); return c.high + c.medium + c.low; }
 function pills(fields) {
   const c = counts(fields); let h = "";
   if (c.high) h += `<span class="pill high">${c.high} location</span>`;
@@ -386,9 +388,9 @@ function saveName(st) {
   if (LOCAL && ext) return { name: `${base}_clean.${ext}` };
   if (["heic", "heif", "avif"].includes(ext)) return { name: `${base}_clean.zip`, zipInner: `${base}_clean.${ext}` };
   if (ext === "mov" || ext === "m4v") return { name: `${base}_clean.mp4` };
-  const map = { jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp", gif: "gif", mp3: "mp3", mp4: "mp4", pdf: "pdf", docx: "docx" };
+  const map = { jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp", gif: "gif", mp3: "mp3", mp4: "mp4", m4a: "m4a", wav: "wav", pdf: "pdf", docx: "docx", xlsx: "xlsx", pptx: "pptx" };
   const kind = st.report && st.report.kind || "";
-  const fallback = kind.startsWith("JPEG") ? "jpg" : kind.startsWith("PNG") ? "png" : kind.startsWith("WebP") ? "webp" : kind.startsWith("GIF") ? "gif" : kind.startsWith("MP3") ? "mp3" : kind.startsWith("PDF") ? "pdf" : kind.startsWith("Word") ? "docx" : kind.startsWith("HEIC") || kind.startsWith("AVIF") ? "zip" : "mp4";
+  const fallback = kind.startsWith("JPEG") ? "jpg" : kind.startsWith("PNG") ? "png" : kind.startsWith("WebP") ? "webp" : kind.startsWith("GIF") ? "gif" : kind.startsWith("MP3") ? "mp3" : kind.startsWith("PDF") ? "pdf" : kind.startsWith("Word") ? "docx" : kind.startsWith("Excel") ? "xlsx" : kind.startsWith("PowerPoint") ? "pptx" : kind.startsWith("M4A") ? "m4a" : kind.startsWith("WAV") ? "wav" : kind.startsWith("HEIC") || kind.startsWith("AVIF") ? "zip" : "mp4";
   return { name: `${base}_clean.${map[ext] || fallback}` };
 }
 function render(st) {
@@ -409,7 +411,9 @@ function render(st) {
     const left = sensitive(st.after.fields), removed = sensitive(r.fields) - left;
     res = left === 0
       ? `<div class="res">✓ Clean copy ready (${size(st.after.size)}). ${removed > 0 ? removed + " item" + (removed === 1 ? "" : "s") + " removed. " : ""}Rescanned: nothing hidden is left.${dlChecked && !downloads ? " Saving isn't available in this view." : ""}</div>`
-      : `<div class="res bad">Clean copy ready, but ${left} item${left === 1 ? "" : "s"} could not be removed: ${esc(st.after.fields.filter((f) => f.risk !== "info").map((f) => f.name).join(", "))}</div>`;
+      : `<div class="res bad">Clean copy ready, but ${left} item${left === 1 ? "" : "s"} could not be removed: ${esc(st.after.fields.filter((f) => f.risk !== "info" && f.group !== "Check yourself").map((f) => f.name).join(", "))}</div>`;
+    const k = kept(st.after.fields);
+    if (k.length) res += `<div class="res keep">Kept on purpose, check before sharing: ${esc(k.map((f) => f.name).join(", "))}</div>`;
   }
   if (st.err) res += `<div class="res bad">${esc(st.err)}</div>`;
   if (st.saved) res += `<div class="res">Saved as ${esc(st.saved)}.</div>`;
@@ -505,7 +509,7 @@ async function save(st) {
 }
 // Phones: share the clean copy straight to another app (or "Save to Photos" on iPhone).
 const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.jpg", { type: "image/jpeg" })] })); } catch (e) { return false; } })();
-const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", avif: "image/avif", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/mp4", gif: "image/gif", mp3: "audio/mpeg", pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+const MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", avif: "image/avif", mp4: "video/mp4", mov: "video/quicktime", m4a: "audio/mp4", wav: "audio/wav", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", m4v: "video/mp4", gif: "image/gif", mp3: "audio/mpeg", pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 async function shareOut(st) {
   const name = st.name.replace(/(\.[^.]+)?$/, (m) => "_clean" + (m || ""));
   const file = new File([MemFS.getBlob(st.out)], name, { type: MIME[extOf(st.name)] || "application/octet-stream" });

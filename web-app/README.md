@@ -26,7 +26,7 @@ Requires Go 1.24 and Python 3. Run `sh ./build.sh` (or the two commands in it on
 | `memfs.js` | In-memory file system the engine reads and writes through |
 | `main_js.go` | WebAssembly entry point: `inspect`, `clean`, `zip` for the page |
 | `origin.go`, `c2pa.go` | AI detection: Content Credentials reader and origin signals |
-| `report.go`, `exif.go`, `jpeg.go`, `png.go`, `webp.go`, `gif.go`, `bmff.go`, `mp4.go`, `heic.go`, `mp3.go`, `pdf.go`, `docx.go` | Scanning and cleaning engine |
+| `report.go`, `exif.go`, `jpeg.go`, `png.go`, `webp.go`, `gif.go`, `bmff.go`, `mp4.go`, `heic.go`, `mp3.go`, `wav.go`, `pdf.go`, `docx.go`, `office.go` | Scanning and cleaning engine |
 | `brand/` | The logo artwork (`logo-artwork.png`, made with an AI image generator) and `make_logo.py`, which makes the app icons in `app-icons/` and the header emblem from it |
 | `seo/` | `robots.txt` and `sitemap.xml` for the published app |
 | `fonts/` | Orbitron, Exo 2 and Share Tech Mono (latin subset), with their SIL Open Font License 1.1 texts |

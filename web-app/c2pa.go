@@ -606,7 +606,7 @@ func extractC2PA(path string, h *Handler) []byte {
 		if s >= 0 {
 			return b[s:e]
 		}
-	case &docxHandler:
+	case &docxHandler, &xlsxHandler, &pptxHandler:
 		zr, err := zip.OpenReader(path)
 		if err != nil {
 			return nil

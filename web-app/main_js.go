@@ -81,7 +81,7 @@ func main() {
 		in, out := args[0].String(), args[1].String()
 		return promise(func() (any, error) { return nil, cleanFile(in, out) })
 	}))
-	// plan: for videos, what cleaning would change, as JSON [[offset, length, base64 or ""], ...]. The page builds
+	// plan: for videos and WAV audio, what cleaning would change, as JSON [[offset, length, base64 or ""], ...]. The page builds
 	// the clean copy from the original plus these pieces, so a large video is never copied into memory.
 	// An empty answer means this file type has no plan: use clean.
 	api.Set("plan", js.FuncOf(func(this js.Value, args []js.Value) any {
@@ -92,10 +92,12 @@ func main() {
 					res, err = nil, fmt.Errorf("file appears damaged or unusual (%v)", e)
 				}
 			}()
-			if h, _ := detect(in); h == nil || h.Kind != "mp4" {
+			h, _ := detect(in)
+			plans := map[string]func(*patchFile) error{"mp4": planMP4, "wav": planWAV}
+			if h == nil || plans[h.Kind] == nil {
 				return "", nil
 			}
-			ps, err := planFile(in, planMP4)
+			ps, err := planFile(in, plans[h.Kind])
 			if err != nil {
 				return nil, err
 			}

@@ -153,3 +153,6 @@ footer details.cando summary::after{font-family:var(--body);color:#36e2ff}
 .src{margin:12px 0 0;font:600 12px var(--body);letter-spacing:.04em}
 .src a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 .src a:hover{color:#ffd27a}
+
+/* after cleaning: things kept on purpose (hidden sheets, speaker notes) */
+.res.keep{border-color:rgba(255,196,90,.55);background:rgba(255,180,60,.08);color:#ffd99a}

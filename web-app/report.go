@@ -79,6 +79,8 @@ func detect(path string) (*Handler, string) {
 		return &pngHandler, "PNG image"
 	case len(head) >= 12 && string(head[0:4]) == "RIFF" && string(head[8:12]) == "WEBP":
 		return &webpHandler, "WebP image"
+	case len(head) >= 12 && (string(head[0:4]) == "RIFF" || string(head[0:4]) == "RF64") && string(head[8:12]) == "WAVE":
+		return &wavHandler, "WAV audio"
 	case bytes.HasPrefix(head, []byte("GIF87a")) || bytes.HasPrefix(head, []byte("GIF89a")):
 		return &gifHandler, "GIF image"
 	case bytes.HasPrefix(head, []byte("ID3")) || isMPEGAudio(head):
@@ -86,8 +88,13 @@ func detect(path string) (*Handler, string) {
 	case bytes.HasPrefix(head, []byte("%PDF-")):
 		return &pdfHandler, "PDF document"
 	case bytes.HasPrefix(head, []byte("PK\x03\x04")):
-		if isDocx(path) {
+		switch officeKind(path) {
+		case "docx":
 			return &docxHandler, "Word document (.docx)"
+		case "xlsx":
+			return &xlsxHandler, "Excel spreadsheet (.xlsx)"
+		case "pptx":
+			return &pptxHandler, "PowerPoint presentation (.pptx)"
 		}
 	case len(head) >= 12 && string(head[4:8]) == "ftyp":
 		brand := string(head[8:12])
@@ -99,6 +106,9 @@ func detect(path string) (*Handler, string) {
 		}
 		if brand == "qt  " {
 			return &mp4Handler, "QuickTime video (.mov)"
+		}
+		if brand == "M4A " || brand == "M4B " || brand == "M4P " {
+			return &mp4Handler, "M4A audio"
 		}
 		return &mp4Handler, "MP4 video"
 	case len(head) >= 8 && (string(head[4:8]) == "moov" || string(head[4:8]) == "wide" || string(head[4:8]) == "mdat" || string(head[4:8]) == "free"):
@@ -144,7 +154,7 @@ func inspectFile(path, displayName string) *Report {
 	h, kind := detect(path)
 	if h == nil {
 		r.Kind = "Unsupported file"
-		r.Error = "This file type isn't supported. Supported: JPG, PNG, WebP, GIF, HEIC/AVIF, MP4, MOV, MP3, PDF, DOCX."
+		r.Error = "This file type isn't supported. Supported: JPG, PNG, WebP, GIF, HEIC/AVIF, MP4, MOV, M4A, MP3, WAV, PDF, Word, Excel and PowerPoint (DOCX, XLSX, PPTX)."
 		return r
 	}
 	r.Kind = kind
@@ -157,6 +167,11 @@ func inspectFile(path, displayName string) *Report {
 		}()
 		if err := h.Inspect(path, r); err != nil {
 			r.Error = err.Error()
+		}
+		if strings.Contains(kind, "audio") { // the MP4 reader names its groups for video
+			for i := range r.Fields {
+				r.Fields[i].Group = strings.Replace(r.Fields[i].Group, "Video", "Audio", 1)
+			}
 		}
 	}()
 	if r.Error == "" {

@@ -141,6 +141,10 @@ func inspectDOCX(p string, r *Report) error {
 					authors[xmlUnescape(m[1])] = true
 				}
 			}
+		case isPrinterSettings(f.Name):
+			if name := devmodeName(readZipFile(f)); name != "" {
+				r.add("Printing", "Printer name", name, RiskMed)
+			}
 		case strings.EqualFold(f.Name, docxC2PAName):
 			r.add("Content Credentials", "C2PA manifest", humanSize(int64(f.UncompressedSize64))+" — records who made or signed the file and with what tool", RiskMed)
 		case strings.HasPrefix(f.Name, "word/media/") && isImagePart(f.Name):
@@ -320,6 +324,8 @@ func cleanDOCX(in, out string) error {
 			data = []byte(acceptChanges(string(data)))
 		case (strings.HasPrefix(f.Name, "word/media/") || strings.HasPrefix(f.Name, "docProps/thumbnail")) && isImagePart(f.Name):
 			data = cleanImageBytes(data)
+		case isPrinterSettings(f.Name):
+			data, _ = cleanOfficeCommon(f.Name, data, "word/media/")
 		}
 		hdr := &zip.FileHeader{Name: f.Name, Method: f.Method}
 		// Neutral timestamp (what Word itself writes), so zip entry dates don't leak when the file was edited.

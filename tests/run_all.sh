@@ -1,7 +1,7 @@
 #!/bin/sh
 # run_all.sh — runs the browser tests on both builds. Part of the test suite; GPL-3.0-or-later.
 # Build first:  cd web-app && sh ./build.sh
-# Needs: python3, pip install playwright pillow numpy openpyxl python-pptx, python3 -m playwright install chromium, and ffmpeg for the camera test.
+# Needs: python3, pip install playwright pillow numpy openpyxl python-pptx argon2-cffi cryptography, python3 -m playwright install chromium, and ffmpeg for the camera test.
 cd "$(dirname "$0")" || exit 1
 SINGLE="$(cd ../web-app && pwd)/$(cd ../web-app && ls *.html | grep -v -e '^aidc_' -e '^tools.html$' | head -1)"
 fail=0

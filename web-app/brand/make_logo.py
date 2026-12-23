@@ -1,6 +1,6 @@
 # make_logo.py — part of JoziSec Cloak. Copyright (C) 2026 the JoziSec Cloak contributors.
 # SPDX-License-Identifier: GPL-3.0-or-later. See LICENSE in the repository root.
-"""Makes the app icons and the header emblem from logo-artwork.png: the JoziSec gold J on a circuit-board hexagon
+"""Superseded by make_icons.py, which adds the app name. Kept for reference. Made the app icons and the header emblem from logo-artwork.png: the JoziSec gold J on a circuit-board hexagon
 with a fingerprint (1024x1024, made with an AI image generator and chosen by the project owner)."""
 import base64, io, os, re
 from PIL import Image, ImageDraw

@@ -26,4 +26,8 @@ with sync_playwright() as p:
                 o=i.resize((z,z),Image.LANCZOS);(o.convert("RGB") if kind=="mask" else o).save(f"{OUT}/{k}/{n}.png")
             if kind=="any":
                 o=Image.new("RGBA",i.size,(4,8,20,255));open("t.html","w").write(page(k,"any").replace("border-radius:225px","border-radius:0"));g.reload();g.evaluate("document.fonts.ready");g.wait_for_timeout(150);g.screenshot(path="t.png");Image.open("t.png").convert("RGB").resize((180,180),Image.LANCZOS).save(f"{OUT}/{k}/icon-apple-180.png")
+    # the same mark without a background, for the top of each app
+    for k,fs in(("cloak",176),("voiceover",124)):
+        A=APP[k];open("t.html","w").write(f'''<style>@font-face{{font-family:O;src:url(orbitron-latin-800-normal.woff2)}}*{{margin:0}}body{{width:1024px;height:1024px;background:transparent;overflow:hidden}}img{{position:absolute;left:170px;top:8px;width:684px}}p{{position:absolute;left:0;right:0;top:808px;text-align:center;font:800 {fs}px/1.3 O;color:#fff;text-shadow:0 0 22px {A["c"]},0 5px 0 #000a}}</style><img src="hex-{k}.png"><p>{A["name"]}</p>''')
+        g.goto("file://"+os.path.abspath("t.html"));g.evaluate("document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.decode())))");g.screenshot(path="t.png",omit_background=True);Image.open("t.png").convert("RGBA").resize((288,288),Image.LANCZOS).save(f"{OUT}/{k}/logo.webp",quality=92)
     b.close()

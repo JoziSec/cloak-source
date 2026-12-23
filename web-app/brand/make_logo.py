@@ -24,11 +24,11 @@ def hexagon():
 if __name__ == "__main__":
     # The artwork's background reaches every edge and the hexagon sits inside Android's safe circle, so the whole
     # picture works as the normal, Apple and maskable icon.
-    for name, img in (("jozisec-icon-512.png", rounded(src.resize((512, 512), Image.LANCZOS))),
-                      ("jozisec-icon-192.png", rounded(src.resize((192, 192), Image.LANCZOS))),
-                      ("jozisec-icon-apple-180.png", src.resize((180, 180), Image.LANCZOS)),
-                      ("jozisec-icon-maskable-512.png", src.resize((512, 512), Image.LANCZOS)),
-                      ("jozisec-favicon.png", hexagon().resize((64, 64), Image.LANCZOS))):
+    for name, img in (("cloak-icon-512.png", rounded(src.resize((512, 512), Image.LANCZOS))),
+                      ("cloak-icon-192.png", rounded(src.resize((192, 192), Image.LANCZOS))),
+                      ("cloak-icon-apple-180.png", src.resize((180, 180), Image.LANCZOS)),
+                      ("cloak-icon-maskable-512.png", src.resize((512, 512), Image.LANCZOS)),
+                      ("cloak-favicon.png", hexagon().resize((64, 64), Image.LANCZOS))):
         img.save(os.path.join(ICONS, name)); print("made", name)
     buf = io.BytesIO(); hexagon().resize((192, 192), Image.LANCZOS).save(buf, "WEBP", quality=90)
     emblem = f'<img class="logo" alt="" src="data:image/webp;base64,{base64.b64encode(buf.getvalue()).decode()}">'

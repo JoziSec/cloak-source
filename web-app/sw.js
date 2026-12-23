@@ -5,10 +5,10 @@
 // The app never sends files anywhere. This worker only keeps the app's own files
 // on the device so it opens without internet, and hands shared files to the page.
 const VERSION = "np-0.2.3";              // change this when you upload a new version
-const BUILD = "1";                       // raise this for a small fix that keeps the version number, so installed apps still update
+const BUILD = "2";                       // raise this for a small fix that keeps the version number, so installed apps still update
 const CACHE = VERSION + "-" + BUILD;
-const APP = ["./", "./index.html", "./manifest.webmanifest", "./jozisec-icon-192.png", "./jozisec-icon-512.png",
-             "./jozisec-icon-maskable-512.png", "./jozisec-icon-apple-180.png", "./jozisec-favicon.png",
+const APP = ["./", "./index.html", "./manifest.webmanifest", "./cloak-icon-192.png", "./cloak-icon-512.png",
+             "./cloak-icon-maskable-512.png", "./cloak-icon-apple-180.png", "./cloak-favicon.png",
              "./vendor/pdf-lib.min.js", "./vendor/pdf.min.js", "./vendor/pdf.worker.min.js", "./vendor/libheif-bundle.js",
              "./vendor/jsQR.js", "./vendor/qpdf.js", "./vendor/zxcvbn.js", "./vendor/eff-words.js"];
 const SHARED = "np-shared";

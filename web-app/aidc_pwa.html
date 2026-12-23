@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Cloak">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/png" href="jozisec-favicon.png">
-<link rel="apple-touch-icon" href="jozisec-icon-apple-180.png">
+<link rel="icon" type="image/png" href="cloak-favicon.png">
+<link rel="apple-touch-icon" href="cloak-icon-apple-180.png">
 <meta name="description" content="AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
 <title>JoziSec Cloak: AI check, metadata remover & private file tools</title>
 <link rel="canonical" href="https://jozisec.github.io/cloak/">
@@ -20,7 +20,7 @@
 <meta property="og:title" content="JoziSec Cloak: AI check, metadata remover & private file tools">
 <meta property="og:description" content="AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.">
 <meta property="og:url" content="https://jozisec.github.io/cloak/">
-<meta property="og:image" content="https://jozisec.github.io/cloak/jozisec-icon-512.png">
+<meta property="og:image" content="https://jozisec.github.io/cloak/cloak-icon-512.png">
 <meta name="twitter:card" content="summary">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "JoziSec Cloak", "url": "https://jozisec.github.io/cloak/", "description": "AI check and metadata cleaner for photos, GIFs, videos, audio (MP3, M4A, WAV), PDFs and Office files (Word, Excel, PowerPoint), plus redact, PDF, document scanner, lock, convert, QR and password tools. Works offline; files never leave your device.", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any (web browser): Windows, macOS, Linux, Android, iOS", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "isAccessibleForFree": true, "featureList": ["Check if an image, video or song is AI-generated (AI markers, Content Credentials / C2PA)", "Remove EXIF, GPS and hidden metadata from JPG, PNG, WebP, GIF, HEIC, AVIF, MP4, MOV, MP3, PDF and DOCX files", "Redact photos: blur, pixelate or black out faces and text", "Merge, split, rotate, sign and shrink PDFs, add text to a PDF", "Document scanner: turn photos of pages into a clean, straightened PDF", "Password-protect files with AES-256", "Convert HEIC to JPG, PNG or WebP and compress images", "QR code generator and QR code link checker", "Password and passphrase generator, password strength checker", "Works offline, files never leave the device"]}</script>
 
@@ -569,13 +569,20 @@ document.addEventListener("drop", (e) => { const fs = [...((e.dataTransfer && e.
 
 // Installed app: keep working offline, and accept files shared from other apps (Android).
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  const hadApp = !!navigator.serviceWorker.controller;   // an older version was already installed
-  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => reg.update()).catch(() => {});
+  let hadApp = !!navigator.serviceWorker.controller;   // an older version was already installed
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    let last = Date.now();
+    // An installed app can stay open for days, so it also looks for a new version when you come back to it, at most every half hour.
+    const look = () => { if (document.hidden || !navigator.onLine || Date.now() - last < 18e5) return; last = Date.now(); reg.update().catch(() => {}); };
+    document.addEventListener("visibilitychange", look); addEventListener("online", look); setInterval(look, 6e5);
+    return reg.update();
+  }).catch(() => {});
   // When a new version finishes installing, offer to switch to it now (never interrupts work in progress).
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!hadApp || document.getElementById("upd")) return;
+    if (!hadApp) { hadApp = true; return; }
+    if (document.getElementById("upd")) return;
     const b = document.createElement("div"); b.id = "upd"; b.setAttribute("role", "status");
-    b.innerHTML = '<span>NEW VERSION INSTALLED</span><button class="primary" type="button">RELOAD</button>';
+    b.innerHTML = '<span>NEW VERSION READY</span><button class="primary" type="button">UPDATE</button>';
     b.querySelector("button").onclick = () => location.reload();
     document.body.appendChild(b);
   });

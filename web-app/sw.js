@@ -5,7 +5,7 @@
 // The app never sends files anywhere. This worker only keeps the app's own files
 // on the device so it opens without internet, and hands shared files to the page.
 const VERSION = "np-0.2.3";              // change this when you upload a new version
-const BUILD = "2";                       // raise this for a small fix that keeps the version number, so installed apps still update
+const BUILD = "3";                       // raise this for a small fix that keeps the version number, so installed apps still update
 const CACHE = VERSION + "-" + BUILD;
 const APP = ["./", "./index.html", "./manifest.webmanifest", "./cloak-icon-192.png", "./cloak-icon-512.png",
              "./cloak-icon-maskable-512.png", "./cloak-icon-apple-180.png", "./cloak-favicon.png",

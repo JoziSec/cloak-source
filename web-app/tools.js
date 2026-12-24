@@ -8,7 +8,7 @@
 // The app opens on a home screen with a grid of tools. Each tool is its own view (#clean, #pdf …);
 // the phone's back gesture and the ‹ ALL TOOLS button both return to the home screen.
 const TABS = [["clean", "SCAN & CLEAN"], ["redact", "REDACT"], ["pdf", "PDF TOOLS"], ["scanner", "DOC SCANNER"], ["lock", "LOCK FILES"], ["convert", "CONVERT"], ["qr", "QR CODES"], ["pass", "PASSWORDS"]];
-const TITLE = Object.fromEntries(TABS);
+const TITLE = { ...Object.fromEntries(TABS), help: "WHAT CAN THIS APP DO?" };
 let tab = "home";
 const TOOL_INIT = {}, TOOL_DROP = {}, inited = {};
 function go(t, how) {   // how: "push" (adds a step to Back), "replace", or nothing (just show it)
@@ -37,7 +37,7 @@ $("#home-btn").onclick = () => {
   // came here from the home screen: step back (so Back doesn't bounce between them); otherwise go home
   if (history.state && history.state.fromHome) history.back(); else go("home", "replace");
 };
-$("#tiles").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { e.preventDefault(); go(b.dataset.go, "push"); } });
+for (const w of ["#tiles", "#to-help", "#t-help"]) $(w).addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { e.preventDefault(); go(b.dataset.go, "push"); } });
 
 // Install button on the home screen (only where the browser offers it; hidden once installed)
 (function install() {

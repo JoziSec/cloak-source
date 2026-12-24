@@ -25,6 +25,8 @@ You don't have to take this on trust: the code is all here, and you can open you
 | Passwords | Strong passwords and passphrases, and a strength check. |
 | QR | Make QR codes and see where a QR code really leads before you open it. |
 
+**What can this app do?** on the first screen explains every tool, step by step.
+
 AI detection reads **signals, not proof**: markers can be removed or faked, signatures are read but not verified, and invisible watermarks (such as Google's SynthID) can't be detected.
 
 ## Build it yourself

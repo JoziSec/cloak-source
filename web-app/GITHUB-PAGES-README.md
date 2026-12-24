@@ -20,6 +20,8 @@ Works on phones and computers. Install it from the website link and it gets its 
 - **QR codes:** make QR codes for links, Wi-Fi, contacts and crypto, and check where a QR code really leads before opening it
 - **Passwords:** generate strong passwords and passphrases, and check how strong a password is
 
+New here? **What can this app do?** on the first screen explains every tool, step by step.
+
 All of it runs offline, in your browser, on your own device. No sign-up, no uploads, free.
 
 ---

@@ -213,7 +213,7 @@ TOOL_INIT.redact = () => {
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("#rd-del").click(); }
     if (e.key === "Escape") { select(-1); render(); }
   });
-  TOOL_DROP.redact = (files) => { const f = files.find((x) => /^image\//.test(x.type) || isHeic(x)); if (f) open(f); };
+  TOOL_DROP.redact = (files) => { const d = files.find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (d) { $("#rd-new").click(); redactPdf.open(d); return; } const f = files.find((x) => /^image\//.test(x.type) || isHeic(x)); if (f) { redactPdf.close(); open(f); } };
   wireDrop($("#t-redact"));
   async function open(file) {
     $("#rd-info").textContent = "Opening…";
@@ -313,6 +313,242 @@ TOOL_INIT.redact = () => {
   };
   cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
 };
+
+// ===================== REDACT A PDF =====================
+// The saved PDF is built from nothing: each page is drawn to a picture with the black boxes on it, and only those
+// pictures go into the new file. No text, links, form fields, notes, layers or shared parts of the original are
+// copied, because any of them could still hold what was hidden. The new file is then opened again and checked.
+// Boxes are kept in points of the page as you see it (upright, scale 1).
+const redactPdf = (() => {
+  const shut = (d) => { try { const r = d.loadingTask.destroy(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+  let doc = null, name = "", pages = [], at = 0, sel = -1, tool = "mark", zoom = 1, act = null, past = [], job = 0, quality = "mid", pageCv = null, pending = null, drawn = 0, ready = false;
+  const cv = $("#rp-canvas"), ctx = cv.getContext("2d"), stage = $("#rp-stage");
+  const say = (t) => ($("#rp-msg").textContent = t || ""), total = () => pages.reduce((n, p) => n + p.boxes.length, 0), plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
+  function close() {
+    job++; if (doc) shut(doc); doc = null; pages = []; past = []; sel = -1; act = null; pageCv = null; pending = null; zoom = 1;
+    $("#rp-work").hidden = $("#rp-lock").hidden = $("#rp-res").hidden = true; $("#rp-pw").value = $("#rp-q").value = ""; $("#rp-status").textContent = ""; say("");
+    if ($("#rd-work").hidden) $("#rd-empty").hidden = false;
+  }
+  async function open(file, password) {
+    if (!password) close(); const my = ++job; $("#rp-status").textContent = "Opening…";
+    try {
+      const lib = await pdfjs(), data = new Uint8Array(await file.arrayBuffer());
+      const d = await lib.getDocument({ data, password, isEvalSupported: false, enableXfa: false }).promise;
+      if (my !== job) { shut(d); return; }
+      const list = [];
+      for (let i = 1; i <= d.numPages; i++) { const pg = await d.getPage(i), v = pg.getViewport({ scale: 1 }); list.push({ w: v.width, h: v.height, boxes: [], text: null }); if (my !== job) { shut(d); return; } }
+      doc = d; name = file.name || "document.pdf"; pages = list; at = 0; past = []; sel = -1; zoom = 1; pending = null;
+      $("#rp-status").textContent = ""; $("#rp-pw").value = ""; $("#rp-lock").hidden = true; $("#rd-empty").hidden = true; $("#rp-work").hidden = false; setTool("mark"); say("");
+      await show(0); requestAnimationFrame(() => showTop($("#rp-work")));
+    } catch (e) {
+      if (my !== job) return; $("#rp-status").textContent = "";
+      if (e && e.name === "PasswordException") { pending = file; $("#rd-empty").hidden = true; $("#rp-lock").hidden = false; $("#rp-pwmsg").textContent = password ? "That password didn't open this PDF. Try again." : ""; $("#rp-pw").focus(); }
+      else $("#rp-status").textContent = "This PDF couldn't be read. It may be damaged.";
+    }
+  }
+  // ---- drawing a page ----
+  async function picture(i, scale) {
+    const pg = await doc.getPage(i + 1), vp = pg.getViewport({ scale }), c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    const x = c.getContext("2d", { willReadFrequently: false }); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: x, viewport: vp }).promise; return c;
+  }
+  function size() {
+    const p = pages[at], vh = innerHeight / ZOOM(), phone = innerWidth / ZOOM() < 700, maxH = phone ? Math.max(260, vh * 0.6) : Math.max(320, vh - 150), maxW = stage.clientWidth;
+    return { fit: Math.min(maxW / p.w, phone ? 9 : maxH / p.h * 1.5), maxH };
+  }
+  async function show(i) {
+    if (!doc) return; at = Math.max(0, Math.min(pages.length - 1, i)); sel = -1; act = null; const my = ++drawn, p = pages[at], { fit, maxH } = size();
+    const css = fit * zoom, dpr = (devicePixelRatio || 1) * ZOOM(), scale = Math.min(css * dpr, Math.sqrt(12e6 / (p.w * p.h))); list(); ready = false;
+    let c; try { c = await picture(at, scale); } catch (e) { if (my === drawn) say("This page couldn't be drawn."); return; }
+    if (my !== drawn || !doc) return; pageCv = c; cv.width = c.width; cv.height = c.height; cv.style.width = Math.floor(p.w * css) + "px"; stage.style.maxHeight = Math.floor(maxH) + "px"; ready = true; paint();
+  }
+  const k = () => cv.width / pages[at].w;                                          // canvas pixels per point
+  const px = () => pages[at].w / Math.max(1, cv.getBoundingClientRect().width);     // points per screen pixel
+  const corners = (b) => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]];
+  function paint() {
+    if (!pageCv || !doc) return; const s = k(), u = px() * s; ctx.drawImage(pageCv, 0, 0);
+    pages[at].boxes.forEach((b, i) => { ctx.fillStyle = i === sel ? "rgba(0,0,0,.55)" : "#000"; ctx.fillRect(b.x * s, b.y * s, b.w * s, b.h * s); });
+    const line = (b, col) => { ctx.save(); ctx.lineWidth = 2 * u; ctx.strokeStyle = col; ctx.setLineDash([8 * u, 6 * u]); ctx.strokeRect(b.x * s, b.y * s, b.w * s, b.h * s); ctx.restore(); };
+    if (act && act.kind === "new") { ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(act.b.x * s, act.b.y * s, act.b.w * s, act.b.h * s); line(act.b, "#0aa7c4"); }
+    if (sel >= 0 && pages[at].boxes[sel]) { const b = pages[at].boxes[sel]; line(b, "#ff4fd8"); for (const [x, y] of corners(b)) { ctx.beginPath(); ctx.arc(x * s, y * s, 8 * u, 0, 7); ctx.fillStyle = "#ff4fd8"; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = "#fff"; ctx.stroke(); } }
+    bar();
+  }
+  function bar() {
+    const n = total(), on = pages.filter((p) => p.boxes.length).length; $("#rp-del").disabled = sel < 0; $("#rp-undo").disabled = !past.length; $("#rp-clear").disabled = $("#rp-go").disabled = !n;
+    $("#rp-prev").disabled = at === 0; $("#rp-next").disabled = at === pages.length - 1; $("#rp-out").disabled = zoom <= 1; $("#rp-in").disabled = zoom >= 4;
+    $("#rp-info").textContent = `Page ${at + 1} of ${pages.length}. ` + (n ? `${plural(n, "box", "boxes")} on ${plural(on, "page")}.` : "Nothing marked yet.") + (sel >= 0 ? " This box is see-through only while it is chosen." : "");
+  }
+  function list() {
+    $("#rp-pages").innerHTML = pages.map((p, i) => `<button type="button" data-p="${i}" class="${i === at ? "on" : ""}${p.boxes.length ? " has" : ""}" aria-label="Page ${i + 1}${p.boxes.length ? ", " + plural(p.boxes.length, "box", "boxes") : ""}"${i === at ? ' aria-current="page"' : ""}>${i + 1}</button>`).join("");
+    const b = $("#rp-pages .on"), w = $("#rp-pages"); if (b) w.scrollLeft = b.offsetLeft - w.clientWidth / 2; bar();
+  }
+  // ---- changes ----
+  const keep = () => { past.push(pages.map((p) => p.boxes.map((b) => ({ ...b })))); if (past.length > 60) past.shift(); stale(); };
+  const stale = () => { job++; $("#rp-res").hidden = true; $("#rp-res").innerHTML = ""; };
+  function undo() { const s = past.pop(); if (!s) return; stale(); pages.forEach((p, i) => (p.boxes = s[i])); sel = -1; list(); paint(); }
+  function setTool(t) { tool = t; $("#rp-tool").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t)); stage.classList.toggle("moving", t === "move"); if (t === "move") { sel = -1; if (doc) paint(); } }
+  const pt = (e) => { const b = cv.getBoundingClientRect(), p = pages[at]; return { x: (e.clientX - b.left) * p.w / b.width, y: (e.clientY - b.top) * p.h / b.height }; };
+  const clampBox = (x0, y0, x1, y1) => { const p = pages[at], a = Math.max(0, Math.min(x0, x1)), b = Math.max(0, Math.min(y0, y1)); return { x: a, y: b, w: Math.min(p.w, Math.max(x0, x1)) - a, h: Math.min(p.h, Math.max(y0, y1)) - b }; };
+  function hit(p) {
+    const u = px(), bs = pages[at].boxes;
+    if (sel >= 0 && bs[sel]) { const c = corners(bs[sel]); for (let i = 0; i < 4; i++) if (Math.hypot(p.x - c[i][0], p.y - c[i][1]) < 20 * u) return { kind: "size", i: sel, a: c[3 - i] }; }
+    for (let i = bs.length - 1; i >= 0; i--) { const b = bs[i], m = 4 * u; if (p.x >= b.x - m && p.x <= b.x + b.w + m && p.y >= b.y - m && p.y <= b.y + b.h + m) return { kind: "move", i }; }
+    return null;
+  }
+  cv.addEventListener("pointerdown", (e) => {
+    if (!ready || tool !== "mark" || act || e.button > 0) return; cv.setPointerCapture(e.pointerId); const p = pt(e), h = hit(p);
+    if (h && h.kind === "size") act = { kind: "size", i: h.i, ax: h.a[0], ay: h.a[1], id: e.pointerId };
+    else if (h) { sel = h.i; const b = pages[at].boxes[h.i]; act = { kind: "move", i: h.i, ox: p.x - b.x, oy: p.y - b.y, sx: p.x, sy: p.y, id: e.pointerId }; }
+    else { sel = -1; act = { kind: "new", x: p.x, y: p.y, b: { x: p.x, y: p.y, w: 0, h: 0 }, id: e.pointerId }; }
+    paint(); e.preventDefault();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!ready || tool !== "mark") return; const p = pt(e);
+    if (!act) { const h = hit(p); cv.style.cursor = !h ? "crosshair" : h.kind === "size" ? "nwse-resize" : "move"; return; }
+    if (e.pointerId !== act.id) return;
+    if (act.kind === "new") act.b = clampBox(act.x, act.y, p.x, p.y);
+    else {
+      if (!act.saved) { if (act.kind === "move" && Math.hypot(p.x - act.sx, p.y - act.sy) < 3 * px()) return; keep(); act.saved = true; }
+      const b = pages[at].boxes[act.i], g = pages[at];
+      if (act.kind === "move") { b.x = Math.min(Math.max(0, p.x - act.ox), g.w - b.w); b.y = Math.min(Math.max(0, p.y - act.oy), g.h - b.h); }
+      else { const n = clampBox(act.ax, act.ay, p.x, p.y); if (n.w > 2 && n.h > 2) Object.assign(b, n); }
+    }
+    paint();
+  });
+  const end = (e) => {
+    if (!act || e.pointerId !== act.id) return; const a = act; act = null; const least = 6 * px();
+    if (a.kind === "new" && e.type === "pointerup" && a.b.w > least && a.b.h > least) { keep(); pages[at].boxes.push(a.b); sel = pages[at].boxes.length - 1; list(); }
+    paint();
+  };
+  cv.addEventListener("pointerup", end); cv.addEventListener("pointercancel", end);
+  // ---- finding words ----
+  // The text of a page as lines of pieces, each letter knowing which piece it came from.
+  let mctx = null;
+  async function words(i) {
+    if (pages[i].text) return pages[i].text; const pg = await doc.getPage(i + 1), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent(), T = vp.transform, chars = []; let prev = null;
+    mctx = mctx || document.createElement("canvas").getContext("2d");
+    for (const it of tc.items) {
+      if (typeof it.str !== "string") continue;
+      const m = it.transform, a = T[0] * m[0] + T[2] * m[1], b = T[1] * m[0] + T[3] * m[1], c = T[0] * m[2] + T[2] * m[3], d = T[1] * m[2] + T[3] * m[3], e = T[0] * m[4] + T[2] * m[5] + T[4], f = T[1] * m[4] + T[3] * m[5] + T[5];
+      const len = Math.hypot(a, b) || 1, high = Math.hypot(c, d) || it.height || 10, dir = [a / len, b / len], up = [c / high, d / high], st = tc.styles[it.fontName] || {}, flat = Math.abs(dir[1]) < 0.02 && dir[0] > 0;
+      const o = { x: e, y: f, w: it.width, h: high, dir, up, flat, font: `100px ${st.fontFamily || "sans-serif"}`, str: it.str, asc: Math.min(1.1, Math.max(0.75, st.ascent || 0.9)), desc: Math.min(0.4, Math.max(0.2, Math.abs(st.descent || 0.22))) };
+      if (prev) {  // a wide gap or another line is not the same number, a small gap is a space
+        const dx = (o.x - prev.x) * prev.dir[0] + (o.y - prev.y) * prev.dir[1] - prev.w, dy = Math.abs((o.x - prev.x) * -prev.dir[1] + (o.y - prev.y) * prev.dir[0]), z = Math.max(prev.h, 1);
+        if (dy > z * 0.6) chars.push({ c: "\n" }); else if (dx > z * 1.2 || dx < -z * 2) chars.push({ c: "\t" }); else if (dx > z * 0.14) chars.push({ c: " " });
+      }
+      if (it.str.length) { [...it.str].reduce((n, ch) => { for (const q of ch.normalize("NFKC")) chars.push({ c: q, o, n, z: n + ch.length }); return n + ch.length; }, 0); prev = o; }
+      if (it.hasEOL) chars.push({ c: "\n" });
+    }
+    // Filled-in form fields and typed notes are not part of the page's text, but they are on the page. They are covered whole.
+    for (const an of await pg.getAnnotations()) {
+      const v = [an.fieldValue, an.subtype === "FreeText" && an.contentsObj && an.contentsObj.str].flat().filter((t) => typeof t === "string" && t.trim() && an.rect).join(" "); if (!v || an.hidden) continue;
+      const at2 = (x, y) => [T[0] * x + T[2] * y + T[4], T[1] * x + T[3] * y + T[5]], [x0, y0] = at2(an.rect[0], an.rect[1]), [x1, y1] = at2(an.rect[2], an.rect[3]), o = { rect: { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) } };
+      chars.push({ c: "\n" }); for (const q of v.normalize("NFKC")) chars.push({ c: /[\r\n]/.test(q) ? "\n" : q, o, n: 0, z: 0 }); chars.push({ c: "\n" });
+    }
+    return (pages[i].text = chars);
+  }
+  const PAT = {
+    mail: [/[\w.+%-]+@[\w-]+(?:\.[\w-]+)+/g, "email address", "email addresses"],
+    phone: [/(?<![\d+])(?:\+\d{1,3}[ .-]?(?:\(0\)[ .-]?)?\(?\d{1,3}\)?|\(?0\d{1,3}\)?)(?:[ .-]?\d{3,4}){2}(?!\d)/g, "phone number"],
+    long: [/(?<!\d)\d(?:[ -]?\d){7,22}(?!\d)/g, "long number"],
+  };
+  const isDate = (s) => /^(?:(?:19|20)\d\d[ -]?[01]\d[ -]?[0-3]\d|[0-3]\d[ -]?[01]\d[ -]?(?:19|20)\d\d)$/.test(s);
+  // Which stretches of the page match, as [first letter, last letter]
+  function matches(chars, what) {
+    const out = [];
+    if (what.pat) { const t = chars.map((x) => x.c).join(""); for (const m of t.matchAll(PAT[what.pat][0])) if (!(what.pat === "long" && isDate(m[0]))) out.push([m.index, m.index + m[0].length - 1]); return out; }
+    // Typed words: capitals and accents don't matter, and for numbers neither do spaces and dashes.
+    const plain = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[‐-―−]/g, "-").replace(/[‘’]/g, "'"), num = (what.q.match(/\d/g) || []).length >= 4, skip = num ? /[\s.\-()]/ : /^$/;
+    let t = "", map = [], gap = false; chars.forEach((x, i) => { const s = /\s/.test(x.c); if (num ? skip.test(x.c) : s && gap) return; gap = s; for (const q of s ? " " : plain(x.c)) { t += q; map.push(i); } });
+    let q = plain(what.q.normalize("NFKC")).trim(); q = num ? q.replace(/[\s.\-()]/g, "") : q.replace(/\s+/g, " "); if (!q) return out;
+    for (let p = t.indexOf(q); p >= 0; p = t.indexOf(q, p + q.length)) out.push([map[p], map[p + q.length - 1]]); return out;
+  }
+  // Boxes for a stretch of letters. Where a letter starts is measured with a similar font, so the box is then
+  // widened on the picture of the page to the nearest gap between words: no half letters are left standing.
+  function boxesFor(chars, [s, e], pic, scale) {
+    const by = new Map(); for (let i = s; i <= e; i++) { const c = chars[i]; if (!c.o) continue; const g = by.get(c.o); if (g) g[1] = c.z; else by.set(c.o, [c.n, c.z]); }
+    const out = [];
+    for (const [o, [a, z]] of by) {
+      if (o.rect) { out.push({ ...o.rect }); continue; }
+      mctx.font = o.font; const full = mctx.measureText(o.str).width || 1, f0 = mctx.measureText(o.str.slice(0, a)).width / full * o.w, f1 = mctx.measureText(o.str.slice(0, z)).width / full * o.w;
+      if (!o.str.slice(a, z).trim()) continue; const em = o.h, top = em * (o.asc + 0.08), low = em * (o.desc + 0.05);
+      if (!o.flat) { const A = a === 0 ? 0 : Math.max(0, f0 - em), B = z === o.str.length ? o.w : Math.min(o.w, f1 + em), P = [[A, top], [B, top], [A, -low], [B, -low]].map(([l, u]) => [o.x + o.dir[0] * l + o.up[0] * u, o.y + o.dir[1] * l + o.up[1] * u]), xs = P.map((q) => q[0]), ys = P.map((q) => q[1]); out.push({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }); continue; }
+      let x0 = o.x + f0, x1 = o.x + f1; const y0 = o.y - top, y1 = o.y + low;
+      const ink = column(pic, scale, y0 + em * 0.1, y1 - em * 0.1), gap = Math.max(2, Math.round(em * 0.13 * scale)), far = em * 4;
+      x0 = ink.out(x0, -1, gap, far) - em * 0.06; x1 = ink.out(x1, 1, gap, far) + em * 0.06;
+      out.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    }
+    return out;
+  }
+  function column(pic, scale, y0, y1) {
+    const Y = Math.max(0, Math.floor(y0 * scale)), H = Math.max(1, Math.min(pic.height, Math.ceil(y1 * scale)) - Y), d = pic.getContext("2d").getImageData(0, Y, pic.width, H).data, W = pic.width, has = new Uint8Array(W);
+    for (let x = 0; x < W; x++) { let lo = 255, hi = 0; for (let y = 0; y < H; y++) { const i = (y * W + x) * 4, v = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (v < lo) lo = v; if (v > hi) hi = v; } has[x] = hi - lo > 40 ? 1 : 0; }
+    return { out(x, dir, gap, far) { let p = Math.round(x * scale), empty = 0; const stop = Math.round(far * scale), from = p; while (p > 0 && p < W - 1 && Math.abs(p - from) < stop) { if (has[p]) empty = 0; else if (++empty >= gap) { p -= dir * (empty - 1); break; } p += dir; } return Math.max(0, Math.min(W, p)) / scale; } };
+  }
+  async function find(what) { const d = doc; try { await search(what); } catch (e) { console.error(e); if (doc === d) say("The search stopped because part of this PDF couldn't be read. Mark what you want to hide by hand."); } }
+  async function search(what) {
+    if (!doc) return; const my = doc; const found = [], blind = []; let n = 0;
+    for (let i = 0; i < pages.length; i++) {
+      say(pages.length > 3 ? `Searching page ${i + 1} of ${pages.length}…` : "Searching…"); const chars = await words(i); if (my !== doc) return;
+      if (!chars.some((c) => c.o && /\S/.test(c.c))) { blind.push(i + 1); continue; }
+      const m = matches(chars, what); if (!m.length) continue; const scale = Math.min(3, Math.sqrt(12e6 / (pages[i].w * pages[i].h))), pic = await picture(i, scale); if (my !== doc) return;
+      const g = pages[i]; for (const r of m) { n++; for (const b of boxesFor(chars, r, pic, scale)) { const x = Math.max(0, b.x), y = Math.max(0, b.y), w = Math.min(g.w, b.x + b.w) - x, h = Math.min(g.h, b.y + b.h) - y; if (w > 0 && h > 0) found.push([i, { x, y, w, h }]); } }
+    }
+    const inside = (b, c) => b.x >= c.x - 0.5 && b.y >= c.y - 0.5 && b.x + b.w <= c.x + c.w + 0.5 && b.y + b.h <= c.y + c.h + 0.5, fresh = found.filter(([i, b]) => !pages[i].boxes.some((c) => inside(b, c)));
+    const scans = blind.length ? ` Page${blind.length > 1 ? "s" : ""} ${blind.length > 8 ? blind.slice(0, 8).join(", ") + " and more" : blind.join(", ")} ${blind.length > 1 ? "have" : "has"} no text to search, so mark ${blind.length > 1 ? "them" : "it"} by hand.` : "";
+    if (!n) { say((what.pat ? `No ${PAT[what.pat][2] || PAT[what.pat][1] + "s"} found.` : `"${what.q}" was not found.`) + scans); return; }
+    if (fresh.length) { keep(); for (const [i, b] of fresh) pages[i].boxes.push(b); }
+    const on = [...new Set(found.map((f) => f[0]))], label = what.pat ? plural(n, PAT[what.pat][1], PAT[what.pat][2]) : `"${what.q}" ${n === 1 ? "once" : n + " times"}`;
+    say(`Found ${label}, on page${on.length > 1 ? "s" : ""} ${on.length > 10 ? on.slice(0, 10).map((i) => i + 1).join(", ") + " and more" : on.map((i) => i + 1).join(", ")}. ${fresh.length ? "The boxes are in place: check them." : "All of it was already covered."}${scans}`);
+    if (!on.includes(at)) await show(on[0]); else { sel = -1; list(); paint(); }
+  }
+  // ---- making and checking the new PDF ----
+  async function make() {
+    if (!total()) return; stale(); const my = job, o = $("#rp-res"), Q = { small: [110, 0.6], mid: [170, 0.8], sharp: [250, 0.9] }[quality]; o.hidden = false; o.className = "result"; $("#rp-go").disabled = true;
+    try {
+      await loadScript("pdflib"); const L = window.PDFLib, out = await L.PDFDocument.create({ updateMetadata: false });
+      for (let i = 0; i < pages.length; i++) {
+        o.textContent = `Making page ${i + 1} of ${pages.length}…`; const p = pages[i], s = Math.min(Q[0] / 72, Math.sqrt(30e6 / (p.w * p.h))), c = await picture(i, s); if (my !== job) return;
+        const x = c.getContext("2d"); x.fillStyle = "#000"; for (const b of p.boxes) { const X = Math.floor(b.x * s), Y = Math.floor(b.y * s); x.fillRect(X, Y, Math.ceil((b.x + b.w) * s) - X, Math.ceil((b.y + b.h) * s) - Y); }
+        const im = await out.embedJpg(new Uint8Array(await (await canvasBlob(c, "image/jpeg", Q[1])).arrayBuffer())); out.addPage([p.w, p.h]).drawImage(im, { x: 0, y: 0, width: p.w, height: p.h }); c.width = c.height = 1; if (my !== job) return;
+      }
+      o.textContent = "Checking the new PDF…"; const bytes = await out.save({ useObjectStreams: true }); const bad = await check(bytes, my); if (my !== job) return;
+      if (bad) { o.className = "result bad"; o.textContent = `The check failed (${bad}), so this file can't be saved. Your original is not changed.`; return; }
+      const blob = new Blob([bytes], { type: "application/pdf" }), n = total();
+      o.innerHTML = `<b>READY AND CHECKED ✓</b> ${plural(pages.length, "page")}, ${plural(n, "box", "boxes")} solid black, no text left inside the file · ${fmtBytes(blob.size)}<div id="rp-sv"></div>`;
+      saveBar($("#rp-sv"), blob, baseName(name) + "_redacted.pdf", "Open the new file and look at every page before you send it. The file name is kept: change it if it gives something away."); requestAnimationFrame(() => o.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    } catch (e) { if (my === job) { o.className = "result bad"; o.textContent = "The PDF couldn't be made: " + (e.message || e); console.error(e); } }
+    finally { if (doc) bar(); }
+  }
+  // Opens the finished file like anyone else would: there may be no text, notes or details in it, and every box must be black.
+  async function check(bytes, my) {
+    const lib = await pdfjs(), d = await lib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+    try {
+      if (d.numPages !== pages.length) return "pages are missing"; const info = (await d.getMetadata()).info || {}; if (["Title", "Author", "Subject", "Keywords"].some((f) => info[f])) return "it has document details";
+      for (let i = 0; i < pages.length; i++) {
+        const pg = await d.getPage(i + 1); if ((await pg.getTextContent()).items.some((t) => t.str && t.str.trim())) return `text on page ${i + 1}`; if ((await pg.getAnnotations()).length) return `notes on page ${i + 1}`;
+        const p = pages[i]; if (!p.boxes.length) continue; const s = Math.min(1.5, Math.sqrt(12e6 / (p.w * p.h))), v = pg.getViewport({ scale: s }), c = document.createElement("canvas"); c.width = Math.ceil(v.width); c.height = Math.ceil(v.height); const x = c.getContext("2d", { willReadFrequently: true }); await pg.render({ canvasContext: x, viewport: v }).promise; if (my !== job) return "stopped";
+        for (const b of p.boxes) { const X = Math.ceil(b.x * s) + 1, Y = Math.ceil(b.y * s) + 1, w = Math.floor((b.x + b.w) * s) - 1 - X, h = Math.floor((b.y + b.h) * s) - 1 - Y; if (w < 1 || h < 1) continue; const q = x.getImageData(X, Y, w, h).data; for (let j = 0; j < q.length; j += 4) if (q[j] + q[j + 1] + q[j + 2] > 150) return `a box on page ${i + 1} is not solid`; }
+        if (i % 10 === 9) await sleep(0);
+      }
+      return "";
+    } finally { shut(d); }
+  }
+  // ---- buttons ----
+  $("#rp-pick").onclick = () => $("#rp-file").click(); $("#rp-file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) open(f); };
+  $("#rp-open").onclick = () => { if (pending && $("#rp-pw").value) open(pending, $("#rp-pw").value); }; $("#rp-pw").onkeydown = (e) => { if (e.key === "Enter") $("#rp-open").click(); }; $("#rp-cancel").onclick = close; $("#rp-new").onclick = close;
+  $("#rp-find").onclick = () => { const q = $("#rp-q").value.trim(); if (q.length < 2) { say("Type at least two letters or numbers."); $("#rp-q").focus(); return; } $("#rp-q").blur(); find({ q }); }; $("#rp-q").onkeydown = (e) => { if (e.key === "Enter") $("#rp-find").click(); };
+  $("#rp-work .rpq").addEventListener("click", (e) => { const b = e.target.closest("[data-pat]"); if (b) find({ pat: b.dataset.pat }); });
+  $("#rp-tool").addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (b) setTool(b.dataset.tool); });
+  segPick($("#rp-size"), "q", (q) => { quality = q; stale(); });
+  const zoomTo = async (z) => { const old = zoom; zoom = Math.max(1, Math.min(4, z)); if (zoom === old) return; const fx = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, cv.clientWidth), fy = (stage.scrollTop + stage.clientHeight / 2) / Math.max(1, cv.clientHeight); await show(at); stage.scrollLeft = fx * cv.clientWidth - stage.clientWidth / 2; stage.scrollTop = fy * cv.clientHeight - stage.clientHeight / 2; };
+  $("#rp-in").onclick = () => zoomTo(zoom + 0.5); $("#rp-out").onclick = () => zoomTo(zoom - 0.5);
+  const turn = (i) => { stage.scrollTop = 0; show(i); }; $("#rp-prev").onclick = () => turn(at - 1); $("#rp-next").onclick = () => turn(at + 1); $("#rp-pages").onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) turn(+b.dataset.p); };
+  $("#rp-undo").onclick = undo; $("#rp-clear").onclick = () => { keep(); pages.forEach((p) => (p.boxes = [])); sel = -1; say(""); list(); paint(); };
+  $("#rp-del").onclick = () => { if (sel < 0) return; keep(); pages[at].boxes.splice(sel, 1); sel = -1; list(); paint(); }; $("#rp-go").onclick = make;
+  addEventListener("keydown", (e) => { if (tab !== "redact" || !doc || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "")) return; if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); $("#rp-del").click(); } else if (e.key === "Escape") { sel = -1; paint(); } else if (e.key === "ArrowRight" && at < pages.length - 1) turn(at + 1); else if (e.key === "ArrowLeft" && at > 0) turn(at - 1); else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); } });
+  let rz = 0; addEventListener("resize", () => { if (tab !== "redact" || !doc) return; clearTimeout(rz); rz = setTimeout(() => show(at), 200); });
+  return { open, close };
+})();
 
 // ===================== DOCUMENT SCANNER =====================
 // Photos of pages become straight, cleaned-up scans, then one PDF (or JPGs). Everything runs here:

@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 ok = True
 def chk(n, c, i=""):
     global ok; ok &= bool(c); print(("PASS " if c else "FAIL ") + n + (f"  [{i}]" if i else ""))
-WANT = {"clean": ["AI DETECTION", "CLEANING"], "redact": ["HOW IT WORKS", "THE SAVED PHOTO"], "pdf": ["WHAT YOU CAN DO", "GOOD TO KNOW"],
+WANT = {"clean": ["AI DETECTION", "CLEANING"], "redact": ["HOW IT WORKS", "THE SAVED PDF", "THE SAVED PHOTO"], "pdf": ["WHAT YOU CAN DO", "GOOD TO KNOW"],
         "lock": ["HOW IT'S PROTECTED", "SENDING IT"], "convert": ["WHAT IT DOES", "GOOD TO KNOW"], "qr": ["MAKING CODES", "CHECKING CODES"],
         "pass": ["HOW THEY'RE MADE", "THE STRENGTH CHECK"]}
 srv = subprocess.Popen(["python3", "-m", "http.server", "8812", "--bind", "127.0.0.1", "-d", APP], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)

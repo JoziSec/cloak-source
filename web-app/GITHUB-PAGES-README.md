@@ -13,7 +13,7 @@ Works on phones and computers. Install it from the website link and it gets its 
 - **Check if a photo, video or song is AI-generated:** AI labels, Content Credentials (C2PA) and known AI tools such as Midjourney, DALL·E, Sora, Suno and Udio
 - **Remove metadata:** strip GPS location and EXIF data from photos, and hidden data from videos, audio (MP3, M4A, WAV), PDFs, Word, Excel and PowerPoint files, and GIFs
 - **Redact photos:** blur, pixelate or black out faces, number plates, addresses and text, with boxes, ovals or freehand shapes
-- **Black out a PDF:** search for a name or number, or draw boxes, and save a copy where the covered text is really gone (for bank statements, payslips and contracts), several PDFs at a time if you like
+- **Black out a PDF:** search for a name or number, or draw boxes, and save a copy where the covered text is really gone (for bank statements, payslips and contracts), several PDFs at a time if you like, and leave out pages you don't want to share
 - **Scan documents:** photograph pages with your phone and get a straight, clean PDF or JPG, like a scanner
 - **PDF tools:** merge, split, reorder and rotate pages, sign a PDF, add text or the date, turn photos into a PDF, shrink a PDF
 - **Encrypt files:** password-protect any file with AES-256, including a self-opening file you can send to anyone

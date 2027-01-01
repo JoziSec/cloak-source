@@ -56,6 +56,7 @@ for (const w of ["#tiles", "#to-help", "#t-help"]) $(w).addEventListener("click"
 // Opens once after an update, only for people who already had the app. "What's new" at the bottom opens it any time.
 // For an update or fix people would notice: put an entry on top with the next number. Small fixes get no entry, so nothing opens.
 const NEWS = [
+  { id: 5, v: "0.2.4", items: [["Redact: remove pages", "Tap REMOVE PAGE under any page you don't want to share. The new PDF is saved without it, and you can put it back before you save.", "redact"]] },
   { id: 4, v: "0.2.4", items: [["Redact several PDFs at once", "Open all your bank statements together and search them in one go. Each file is saved as its own new PDF, or all of them in one .zip.", "redact"]] },
   { id: 3, v: "0.2.4", items: [["Redact: no more drawing by accident", "Photos and PDF pages now open in their own full-screen editor when you tap them, so scrolling past one never draws on it. Use two fingers to zoom in.", "redact"]] },
   { id: 2, v: "0.2.4", items: [["Black out parts of a PDF", "Redact now opens PDFs too. Search for a name or number, or draw boxes, to hide it in a bank statement, payslip or contract. The covered text is really removed, and the new file is checked before you save it.", "redact"]] },
@@ -64,10 +65,10 @@ const NEWS = [
 (function news() {
   const d = $("#newsdlg"), shut = () => (d.close ? d.close() : d.removeAttribute("open"));
   const show = (list) => {
-    $("#newsl").innerHTML = list.map((n) => `<h3>Version ${esc(n.v)}</h3>` + n.items.map(([t, text, to]) => `<div class="nw"><b>${esc(t)}</b><p>${esc(text)}</p>${to ? `<button class="ghost" type="button" data-to="${esc(to)}">SHOW ME</button>` : ""}</div>`).join("")).join("");
+    $("#newsl").innerHTML = list.map((n, i) => (i && list[i - 1].v === n.v ? "" : `<h3>Version ${esc(n.v)}</h3>`) + n.items.map(([t, text, to]) => `<div class="nw"><b>${esc(t)}</b><p>${esc(text)}</p>${to ? `<button class="ghost" type="button" data-to="${esc(to)}">SHOW ME</button>` : ""}</div>`).join("")).join("");
     if (d.showModal) d.showModal(); else d.setAttribute("open", "");
   };
-  $("#newsgo").onclick = () => show(NEWS.slice(0, 4)); $("#newsx").onclick = $("#newsok").onclick = shut;
+  $("#newsgo").onclick = () => show(NEWS.slice(0, 10)); $("#newsx").onclick = $("#newsok").onclick = shut;
   d.addEventListener("click", (e) => { if (e.target === d) shut(); const b = e.target.closest("[data-to]"); if (b) { shut(); go(b.dataset.to, "push"); } });
   // A page that is already run by the offline worker means the app was here before this visit.
   const sw = location.protocol !== "file:" && navigator.serviceWorker, had = !!(sw && sw.controller); if (!sw || /[?&]shared=/.test(location.search)) return;
@@ -359,7 +360,7 @@ const redactPdf = (() => {
   const shut = (d) => { try { const r = d.loadingTask.destroy(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
   let doc = null, files = [], pages = [], at = 0, sel = -1, tool = "mark", zoom = 1, act = null, past = [], job = 0, quality = "mid", pageCv = null, queue = [], broken = [], busy = false, lastPw = "", drawn = 0, ready = false;
   const cv = $("#rp-canvas"), ctx = cv.getContext("2d"), stage = $("#rp-stage"), ed = $("#rp-ed"), grid = $("#rp-pages");
-  const say = (t) => ($("#rp-msg").textContent = t || ""), total = () => pages.reduce((n, p) => n + p.boxes.length, 0), plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
+  const say = (t) => ($("#rp-msg").textContent = t || ""), left = (ps) => ps.filter((p) => !p.out), gone = (ps) => ps.length - left(ps).length, boxed = (ps) => left(ps).reduce((n, p) => n + p.boxes.length, 0), total = () => boxed(pages), plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
   // pages: all pages of all files in one row. Each knows its file (f) and its number in that file (no).
   function close() {
     job++; files.forEach((f) => shut(f.doc)); doc = null; files = []; pages = []; past = []; queue = []; broken = []; busy = false; lastPw = ""; sel = -1; act = null; pageCv = null; zoom = 1; at = 0; grid.innerHTML = "";
@@ -370,7 +371,7 @@ const redactPdf = (() => {
   const locked = (e) => e && e.name === "PasswordException";
   async function read(file, password) {
     const lib = await pdfjs(), d = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password, isEvalSupported: false, enableXfa: false }).promise, f = { doc: d, name: file.name || "document.pdf", pages: [] };
-    try { for (let i = 1; i <= d.numPages; i++) { const v = (await d.getPage(i)).getViewport({ scale: 1 }); f.pages.push({ f, no: i, w: v.width, h: v.height, boxes: [], text: null }); } } catch (e) { shut(d); throw e; } return f;
+    try { for (let i = 1; i <= d.numPages; i++) { const v = (await d.getPage(i)).getViewport({ scale: 1 }); f.pages.push({ f, no: i, w: v.width, h: v.height, boxes: [], out: false, text: null }); } } catch (e) { shut(d); throw e; } return f;
   }
   // Opens the waiting files one by one. It stops to ask for a password; a password that worked is tried on the next file first.
   async function pump(typed) {
@@ -407,16 +408,22 @@ const redactPdf = (() => {
   let eye = null;
   function thumbs() {
     if (eye) eye.disconnect(); const many = files.length > 1;
-    grid.innerHTML = files.map((f, n) => (many ? `<div class="rpf" data-f="${n}"><div><b>${esc(f.name)}</b><span></span></div><button type="button" class="ghost" data-rm="${n}" aria-label="Remove ${esc(f.name)}">REMOVE</button></div>` : "") + f.pages.map((p) => `<div class="pg"><button type="button" class="th" aria-label="Open page ${p.no}${many ? " of " + esc(f.name) : ""}"><canvas width="3" height="4"></canvas><span class="zoom">✎ OPEN</span></button><div class="meta2"><span class="n">Page ${p.no}</span><span></span></div></div>`).join("")).join("");
+    grid.innerHTML = files.map((f, n) => (many ? `<div class="rpf" data-f="${n}"><div><b>${esc(f.name)}</b><span></span></div><button type="button" class="ghost" data-rm="${n}" aria-label="Remove ${esc(f.name)}">REMOVE FILE</button></div>` : "") + f.pages.map((p) => `<div class="pg"><button type="button" class="th" aria-label="Open page ${p.no}${many ? " of " + esc(f.name) : ""}"><canvas width="3" height="4"></canvas><span class="zoom">✎ OPEN</span></button><div class="meta2"><span class="n">Page ${p.no}</span><span></span></div><div class="btns"><button type="button" data-out></button></div></div>`).join("")).join("");
     grid.querySelectorAll(".pg").forEach((g, i) => { g._p = pages[i]; pages[i].el = g; }); grid.querySelectorAll(".rpf").forEach((g, i) => (files[i].el = g));
     let line = Promise.resolve(); eye = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); const p = e.target._p; line = line.then(async () => { const i = pages.indexOf(p); if (i < 0) return; try { const t = await picture(i, 320 / p.w); if (pages.includes(p)) { p.small = t; thumb(p); } } catch (x) {} }); } }, { rootMargin: "300px" });
     for (const p of pages) if (!p.small) eye.observe(p.el);
   }
+  // A removed page stays here, greyed out, until the PDF is made: it can be put back.
+  function drop(p) {
+    if (!p.out && left(p.f.pages).length < 2) { say(`A PDF needs at least one page.${files.length > 1 ? " To leave out the whole file, tap REMOVE FILE." : ""}`); $("#rp-msg").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    keep(); p.out = !p.out; sel = -1; list();
+  }
   function thumb(p) {
-    const g = p.el; if (!g) return; const n = p.boxes.length; g.classList.toggle("has", !!n); g.querySelector(".meta2 span:last-child").textContent = n ? plural(n, "box", "boxes") : "";
+    const g = p.el; if (!g) return; const n = p.boxes.length; g.classList.toggle("has", !!n && !p.out); g.classList.toggle("out", p.out); g.querySelector(".meta2 span:last-child").textContent = p.out ? "left out" : n ? plural(n, "box", "boxes") : "";
+    const o = g.querySelector("[data-out]"); o.textContent = p.out ? "PUT BACK" : "REMOVE PAGE"; o.setAttribute("aria-label", `${p.out ? "Put back" : "Remove"} page ${p.no}${files.length > 1 ? " of " + p.f.name : ""}`); g.querySelector(".th").disabled = p.out;
     if (!p.small) return; const c = g.querySelector("canvas"), x = c.getContext("2d"), s = p.small.width / p.w; c.width = p.small.width; c.height = p.small.height; x.drawImage(p.small, 0, 0); x.fillStyle = "#000"; for (const b of p.boxes) x.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
   }
-  grid.addEventListener("click", (e) => { const r = e.target.closest("[data-rm]"); if (r) return remove(files[+r.dataset.rm]); const g = e.target.closest(".pg"); if (g) edit(pages.indexOf(g._p)); });
+  grid.addEventListener("click", (e) => { const r = e.target.closest("[data-rm]"); if (r) return remove(files[+r.dataset.rm]); const g = e.target.closest(".pg"); if (!g) return; if (e.target.closest("[data-out]")) drop(g._p); else if (e.target.closest(".th") && !g._p.out) edit(pages.indexOf(g._p)); });
   const k = () => cv.width / pages[at].w;                                          // canvas pixels per point
   const px = () => pages[at].w / Math.max(1, cv.getBoundingClientRect().width);     // points per screen pixel
   const corners = (b) => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]];
@@ -429,20 +436,21 @@ const redactPdf = (() => {
     bar();
   }
   function bar() {
-    const n = total(), on = pages.filter((p) => p.boxes.length).length, t = n ? `${plural(n, "box", "boxes")} on ${plural(on, "page")}.` : "Nothing marked yet."; $("#rp-del").disabled = sel < 0; $("#rp-undo").disabled = $("#rp-eundo").disabled = !past.length; $("#rp-clear").disabled = $("#rp-go").disabled = !n;
+    const n = total(), off = gone(pages), on = left(pages).filter((p) => p.boxes.length).length, t = (n ? `${plural(n, "box", "boxes")} on ${plural(on, "page")}.` : "Nothing marked yet.") + (off ? ` ${plural(off, "page")} removed.` : ""); $("#rp-del").disabled = sel < 0; $("#rp-undo").disabled = $("#rp-eundo").disabled = !past.length; $("#rp-clear").disabled = $("#rp-go").disabled = !n && !off;
     const many = files.length > 1;
-    $("#rp-info").textContent = `${many ? files.length + " files, " : ""}${plural(pages.length, "page")}. ${t}`; $("#rp-go").textContent = many ? "BLACK OUT THE PDFs" : "BLACK OUT THE PDF";
-    $("#rp-how").textContent = many ? "You get a separate new PDF for each file you marked, with all its pages in it. SAVE appears when they are ready." : "You get one new PDF with all the pages in it. Mark something first, then tap the button. SAVE appears when it is ready.";
-    for (const f of files) if (many && f.el) { const m = f.pages.reduce((a, p) => a + p.boxes.length, 0); f.el.querySelector("span").textContent = `${plural(f.pages.length, "page")}, ${m ? plural(m, "box", "boxes") : "nothing marked yet"}`; }
+    $("#rp-info").textContent = `${many ? files.length + " files, " : ""}${plural(pages.length, "page")}. ${t}`; $("#rp-go").textContent = (n || !off ? "BLACK OUT THE PDF" : "MAKE THE NEW PDF") + (many ? "s" : "");
+    $("#rp-how").textContent = many ? "You get a separate new PDF for each file you marked or removed pages from. Removed pages are left out. SAVE appears when they are ready." : "You get one new PDF with all the pages in it, except the ones you remove. Mark something or remove a page first, then tap the button. SAVE appears when it is ready.";
+    for (const f of files) if (many && f.el) { const m = boxed(f.pages), o = gone(f.pages); f.el.querySelector("span").textContent = `${plural(f.pages.length, "page")}, ${m ? plural(m, "box", "boxes") : "nothing marked yet"}${o ? `, ${o} removed` : ""}`; }
     if (at < 0 || !pages[at]) return;
-    $("#rp-prev").disabled = at === 0; $("#rp-next").disabled = at === pages.length - 1; $("#rp-out").disabled = zoom <= 1; $("#rp-in").disabled = zoom >= 5;
+    $("#rp-prev").disabled = near(-1) < 0; $("#rp-next").disabled = near(1) < 0; $("#rp-out").disabled = zoom <= 1; $("#rp-in").disabled = zoom >= 5;
     const m = pages[at] ? pages[at].boxes.length : 0; const q = pages[at]; $("#rp-et").textContent = `PAGE ${q.no} OF ${q.f.pages.length}${many ? " · " + q.f.name : ""}`; $("#rp-einfo").textContent = sel >= 0 ? "Drag to move it, or pull a corner." : tool === "move" ? "Drag to move around the page." : m ? `${plural(m, "box", "boxes")} on this page. Tap one to change it.` : "Drag over what you want to hide.";
   }
+  const near = (d) => { let i = at + d; while (pages[i] && pages[i].out) i += d; return pages[i] ? i : -1; };   // the next page that is not removed
   const list = () => { pages.forEach(thumb); bar(); };
   // ---- changes ----
-  const keep = () => { past.push(new Map(pages.map((p) => [p, p.boxes.map((b) => ({ ...b }))]))); if (past.length > 60) past.shift(); stale(); };
+  const keep = () => { past.push(new Map(pages.map((p) => [p, { out: p.out, boxes: p.boxes.map((b) => ({ ...b })) }]))); if (past.length > 60) past.shift(); stale(); };
   const stale = () => { job++; $("#rp-res").hidden = true; $("#rp-res").innerHTML = ""; };
-  function undo() { const s = past.pop(); if (!s) return; stale(); pages.forEach((p) => (p.boxes = s.get(p) || [])); sel = -1; list(); paint(); }
+  function undo() { const s = past.pop(); if (!s) return; stale(); pages.forEach((p) => Object.assign(p, s.get(p) || { out: false, boxes: [] })); if (ed.open && pages[at] && pages[at].out) show(Math.max(near(1), near(-1))); sel = -1; list(); paint(); }
   function setTool(t) { tool = t; $("#rp-tool").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t)); stage.classList.toggle("moving", t === "move"); if (t === "move") { sel = -1; if (doc) paint(); } bar(); }
   const pt = (e) => { const b = cv.getBoundingClientRect(), p = pages[at]; return { x: (e.clientX - b.left) * p.w / b.width, y: (e.clientY - b.top) * p.h / b.height }; };
   const clampBox = (x0, y0, x1, y1) => { const p = pages[at], a = Math.max(0, Math.min(x0, x1)), b = Math.max(0, Math.min(y0, y1)); return { x: a, y: b, w: Math.min(p.w, Math.max(x0, x1)) - a, h: Math.min(p.h, Math.max(y0, y1)) - b }; };
@@ -546,7 +554,7 @@ const redactPdf = (() => {
   async function search(what) {
     if (!doc) return; const set = pages, size = pages.length, moved = () => { if (pages === set && pages.length === size) return false; if (doc) say("The files changed, so the search stopped. Search again."); return true; }, found = [], blind = []; let n = 0;   // adding or removing a file ends the search
     for (let i = 0; i < pages.length; i++) {
-      say(pages.length > 3 ? `Searching page ${i + 1} of ${pages.length}…` : "Searching…"); const chars = await words(i); if (moved()) return;
+      if (pages[i].out) continue; say(pages.length > 3 ? `Searching page ${i + 1} of ${pages.length}…` : "Searching…"); const chars = await words(i); if (moved()) return;
       if (!chars.some((c) => c.o && /\S/.test(c.c))) { blind.push(pages[i]); continue; }
       const m = matches(chars, what); if (!m.length) continue; const scale = Math.min(3, Math.sqrt(12e6 / (pages[i].w * pages[i].h))), pic = await picture(i, scale); if (moved()) return;
       const g = pages[i]; for (const r of m) { n++; for (const b of boxesFor(chars, r, pic, scale)) { const x = Math.max(0, b.x), y = Math.max(0, b.y), w = Math.min(g.w, b.x + b.w) - x, h = Math.min(g.h, b.y + b.h) - y; if (w > 0 && h > 0) found.push([i, { x, y, w, h }]); } }
@@ -557,25 +565,25 @@ const redactPdf = (() => {
     const scans = blind.length ? ` No text to search on ${where(blind)}, so mark ${blind.length > 1 ? "them" : "it"} by hand.` : "";
     if (!n) { say((what.pat ? `No ${PAT[what.pat][2] || PAT[what.pat][1] + "s"} found.` : `"${what.q}" was not found.`) + scans); return; }
     if (fresh.length) { keep(); for (const [i, b] of fresh) pages[i].boxes.push(b); }
-    const on = [...new Set(found.map((f) => pages[f[0]]))], label = what.pat ? plural(n, PAT[what.pat][1], PAT[what.pat][2]) : `"${what.q}" ${n === 1 ? "once" : n + " times"}`, none = files.filter((f) => !on.some((p) => p.f === f) && !f.pages.every((p) => blind.includes(p)));
+    const on = [...new Set(found.map((f) => pages[f[0]]))], label = what.pat ? plural(n, PAT[what.pat][1], PAT[what.pat][2]) : `"${what.q}" ${n === 1 ? "once" : n + " times"}`, none = files.filter((f) => !on.some((p) => p.f === f) && !left(f.pages).every((p) => blind.includes(p)));
     say(`Found ${label}, ${files.length > 1 ? "in" : "on"} ${where(on)}. ${fresh.length ? "The boxes are in place: check them." : "All of it was already covered."}${none.length ? ` Not found in ${none.map((f) => f.name).join(", ")}.` : ""}${scans}`);
     sel = -1; list();
   }
   // ---- making and checking the new PDF ----
   async function make() {
-    if (!total()) return; stale(); const my = job, o = $("#rp-res"), many = files.length > 1, done = []; o.hidden = false; o.className = "result"; $("#rp-go").disabled = true;
+    if (!total() && !gone(pages)) return; stale(); const my = job, o = $("#rp-res"), many = files.length > 1, done = []; o.hidden = false; o.className = "result"; $("#rp-go").disabled = true;
     const now = document.createElement("div"); o.append(now); const block = (f, html) => { const d = document.createElement("div"); d.className = "rpr"; if (many) { const b = document.createElement("p"); b.className = "rpname"; b.textContent = f.name; d.append(b); } const t = document.createElement("div"); t.innerHTML = html; d.append(t); o.insertBefore(d, now); return d; };
-    const todo = files.filter((f) => f.pages.some((p) => p.boxes.length)), names = uniqueNames(todo.map((f) => baseName(f.name) + "_redacted.pdf"));
+    const todo = files.filter((f) => boxed(f.pages) || gone(f.pages)), names = uniqueNames(todo.map((f) => baseName(f.name) + "_redacted.pdf"));
     for (const [n, f] of todo.entries()) {
       try {
         const blob = await build(f, my, (t) => (now.textContent = (many ? f.name + ": " : "") + t)); if (my !== job) return; done.push({ name: names[n], blob });
-        const d = block(f, `<b>READY AND CHECKED ✓</b> ${plural(f.pages.length, "page")}, ${plural(f.pages.reduce((a, p) => a + p.boxes.length, 0), "box", "boxes")} solid black, no text left inside the file · ${fmtBytes(blob.size)}<div${many ? "" : ' id="rp-sv"'} class="rpsv"></div>`);
+        const d = block(f, `<b>READY AND CHECKED ✓</b> ${plural(left(f.pages).length, "page")}${gone(f.pages) ? ` (${gone(f.pages)} removed)` : ""}, ${boxed(f.pages) ? plural(boxed(f.pages), "box", "boxes") + " solid black, " : ""}no text left inside the file · ${fmtBytes(blob.size)}<div${many ? "" : ' id="rp-sv"'} class="rpsv"></div>`);
         saveBar(d.querySelector(".rpsv"), blob, names[n], many ? "" : LOOK);
       } catch (e) {
         if (my !== job) return; console.error(e); if (!many) o.className = "result bad"; block(f, `<span class="no">${esc(e.check ? `The check failed (${e.check}), so this file can't be saved.` : "The PDF couldn't be made: " + (e.message || e))} Your original is not changed.</span>`);
       }
     }
-    for (const f of files) if (!todo.includes(f)) block(f, "Nothing was marked in this file, so no new copy was made.");
+    for (const f of files) if (!todo.includes(f)) block(f, "Nothing was marked or removed in this file, so no new copy was made.");
     if (done.length > 1 && done.reduce((a, d) => a + d.blob.size, 0) < 2e8) {
       now.textContent = "Putting them together…"; try { const z = await makeZip(done); if (my !== job) return; const d = block({ name: `All ${done.length} together in one .zip` }, `${fmtBytes(z.size)}<div id="rp-zip"></div>`); saveBar(d.querySelector("#rp-zip"), z, "redacted_PDFs.zip"); } catch (e) { if (my !== job) return; console.error(e); }   // each file can still be saved by itself
     }
@@ -585,12 +593,12 @@ const redactPdf = (() => {
   const LOOK = "Open the new file and look at every page before you send it. The file name is kept: change it if it gives something away.";
   async function build(f, my, tell) {
     const Q = { small: [110, 0.6], mid: [170, 0.8], sharp: [250, 0.9] }[quality]; await loadScript("pdflib"); const L = window.PDFLib, out = await L.PDFDocument.create({ updateMetadata: false });
-    for (const p of f.pages) {
-      tell(`Making page ${p.no} of ${f.pages.length}…`); const s = Math.min(Q[0] / 72, Math.sqrt(30e6 / (p.w * p.h))), c = await picture(pages.indexOf(p), s); if (my !== job) return null;
+    const use = left(f.pages); for (const [n, p] of use.entries()) {
+      tell(`Making page ${n + 1} of ${use.length}…`); const s = Math.min(Q[0] / 72, Math.sqrt(30e6 / (p.w * p.h))), c = await picture(pages.indexOf(p), s); if (my !== job) return null;
       const x = c.getContext("2d"); x.fillStyle = "#000"; for (const b of p.boxes) { const X = Math.floor(b.x * s), Y = Math.floor(b.y * s); x.fillRect(X, Y, Math.ceil((b.x + b.w) * s) - X, Math.ceil((b.y + b.h) * s) - Y); }
       const im = await out.embedJpg(new Uint8Array(await (await canvasBlob(c, "image/jpeg", Q[1])).arrayBuffer())); out.addPage([p.w, p.h]).drawImage(im, { x: 0, y: 0, width: p.w, height: p.h }); c.width = c.height = 1; if (my !== job) return null;
     }
-    tell("Checking the new PDF…"); const bytes = await out.save({ useObjectStreams: true }), bad = await check(bytes, f.pages, my); if (bad) throw Object.assign(new Error(bad), { check: bad }); return new Blob([bytes], { type: "application/pdf" });
+    tell("Checking the new PDF…"); const bytes = await out.save({ useObjectStreams: true }), bad = await check(bytes, use, my); if (bad) throw Object.assign(new Error(bad), { check: bad }); return new Blob([bytes], { type: "application/pdf" });
   }
   // Opens the finished file like anyone else would: there may be no text, notes or details in it, and every box must be black.
   async function check(bytes, pages, my) {
@@ -617,12 +625,12 @@ const redactPdf = (() => {
   let sharpen = 0; const zoomed = (z, now) => { zoom = Math.max(1, Math.min(5, z)); wide(); paint(); clearTimeout(sharpen); if (now) sharpen = setTimeout(() => { if (ed.open) show(at); }, 120); };
   pinchZoom(stage, cv, () => zoom, zoomed, () => { act = null; });
   $("#rp-in").onclick = () => zoomMiddle(stage, cv, () => zoomed(zoom + 0.5, true)); $("#rp-out").onclick = () => zoomMiddle(stage, cv, () => zoomed(zoom - 0.5, true));
-  const turn = (i) => { stage.scrollTop = 0; show(i); }; $("#rp-prev").onclick = () => turn(at - 1); $("#rp-next").onclick = () => turn(at + 1);
+  const turn = (i) => { stage.scrollTop = 0; show(i); }; const step = (d) => { const i = near(d); if (i >= 0) turn(i); }; $("#rp-prev").onclick = () => step(-1); $("#rp-next").onclick = () => step(1);
   wireEditor(ed, $("#rp-done"), () => { act = null; sel = -1; drawn++; pageCv = null; ready = false; if (doc) { list(); const g = pages[at] && pages[at].el; if (g) g.scrollIntoView({ block: "nearest" }); } });
   $("#rp-eundo").onclick = undo;
-  $("#rp-undo").onclick = undo; $("#rp-clear").onclick = () => { keep(); pages.forEach((p) => (p.boxes = [])); sel = -1; say(""); list(); paint(); };
+  $("#rp-undo").onclick = undo; $("#rp-clear").onclick = () => { keep(); pages.forEach((p) => { p.boxes = []; p.out = false; }); sel = -1; say(""); list(); paint(); };
   $("#rp-del").onclick = () => { if (sel < 0) return; keep(); pages[at].boxes.splice(sel, 1); sel = -1; list(); paint(); }; $("#rp-go").onclick = make;
-  addEventListener("keydown", (e) => { if (!ed.open || !doc) return; if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); $("#rp-del").click(); } else if (e.key === "Escape" && sel >= 0) { e.preventDefault(); sel = -1; paint(); } else if (e.key === "ArrowRight" && at < pages.length - 1) turn(at + 1); else if (e.key === "ArrowLeft" && at > 0) turn(at - 1); else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); } });
+  addEventListener("keydown", (e) => { if (!ed.open || !doc) return; if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); $("#rp-del").click(); } else if (e.key === "Escape" && sel >= 0) { e.preventDefault(); sel = -1; paint(); } else if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); } });
   let rz = 0; addEventListener("resize", () => { if (!ed.open || !doc) return; clearTimeout(rz); rz = setTimeout(() => show(at), 200); });
   return { add, close };
 })();

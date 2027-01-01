@@ -17,7 +17,7 @@ You don't have to take this on trust: the code is all here, and you can open you
 | Tool | What it does |
 |---|---|
 | Scan & Clean | Lists AI labels, Content Credentials (C2PA), AI-tool mentions, camera details, GPS and editing software in a file, and saves a copy without them. JPEG, PNG, WebP, HEIC, GIF, MP4/MOV, MP3, M4A, WAV, PDF, Word, Excel and PowerPoint files. |
-| Redact | Blur, pixelate or black out parts of a photo with boxes, ovals or freehand shapes. Black out names, numbers and addresses in a PDF, by search or by hand: the new PDF is made only of pictures of the pages, and is checked before you can save it. |
+| Redact | Blur, pixelate or black out parts of a photo with boxes, ovals or freehand shapes. Black out names, numbers and addresses in one PDF or several at once, by search or by hand: the new PDF is made only of pictures of the pages, and is checked before you can save it. |
 | PDF Tools | Merge, split, reorder, rotate, sign, add text or the date, photos to PDF, shrink. |
 | Doc Scanner | Photograph pages, straighten them and save a clean PDF or JPGs. |
 | Convert | HEIC to JPG/PNG/WebP, resize to an exact size for banners and posts, shrink under a file size. |

@@ -15,7 +15,7 @@ try:
     for name, kw in (("phone", pw.devices["Pixel 7"]), ("pc", {"viewport": {"width": 1366, "height": 768}})):
         older(); c = br.new_context(**kw); g = c.new_page(); errs = []; g.on("pageerror", lambda e: errs.append(str(e))); g.goto(U); g.wait_for_timeout(4000)
         open(A + "index.html", "w").write(new); open(A + "sw.js", "w").write(sw); g.reload(); g.wait_for_timeout(5000); g.locator("button:visible", has_text="UPDATE").first.click(); g.wait_for_timeout(3000)
-        chk(f"{name}: opens after an update", opened(g) and "no more drawing by accident" in g.inner_text("#newsl") and "Black out parts of a PDF" in g.inner_text("#newsl") and "0.2.3" not in g.inner_text("#newsl")); g.screenshot(path=OUT + f"/news_{name}.png")
+        chk(f"{name}: opens after an update", opened(g) and "several PDFs at once" in g.inner_text("#newsl") and "no more drawing by accident" in g.inner_text("#newsl") and "Black out parts of a PDF" in g.inner_text("#newsl") and "0.2.3" not in g.inner_text("#newsl")); g.screenshot(path=OUT + f"/news_{name}.png")
         b = g.locator("#newsdlg").bounding_box(); chk(f"{name}: fits the screen", b["x"] >= 0 and b["x"] + b["width"] <= g.viewport_size["width"] + 1)
         g.click("#newsl [data-to=redact]"); g.wait_for_timeout(500); chk(f"{name}: Show me opens the tool", not opened(g) and g.locator("#rp-pick").is_visible())
         g.goto(U); g.wait_for_timeout(2500); chk(f"{name}: doesn't come back", not opened(g)); g.click("#newsgo"); chk(f"{name}: the button at the bottom shows older news too", opened(g) and "0.2.3" in g.inner_text("#newsl")); g.click("#newsok"); chk(f"{name}: Got it closes it", not opened(g) and not errs, str(errs)); c.close()

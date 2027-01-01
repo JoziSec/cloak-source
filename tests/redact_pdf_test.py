@@ -50,7 +50,7 @@ try:
         d.value.save_as(OUT + "/" + name); return t, d.value.suggested_filename
     pg.set_input_files("#rp-file", F + "statement.pdf"); pg.wait_for_selector("#rp-work:visible"); pg.wait_for_timeout(800)
     chk("no false message after opening", pg.evaluate("document.querySelector('#rp-status').textContent") == "", pg.evaluate("document.querySelector('#rp-status').textContent")); chk("opens with 4 pages, nothing to save yet", "4 pages" in pg.inner_text("#rp-info") and pg.locator("#rp-pages .pg").count() == 4 and pg.is_disabled("#rp-go"))
-    m = find("thandi"); chk("finds a name on three pages, capitals or not", "on pages 1, 2, 3" in m and "4 has no text" in m, m)
+    m = find("thandi"); chk("finds a name on three pages, capitals or not", "on pages 1, 2, 3" in m and "No text to search on page 4" in m, m)
     m = find(pat="long"); chk("long numbers found, dates left alone", "6 long numbers" in m, m)
     m = find(pat="phone"); chk("phone numbers", "2 phone numbers" in m, m); m = find(pat="mail"); chk("email address", "1 email" in m, m)
     m = find("62000012345"); chk("a number typed without spaces is found with spaces", "once" in m and "already covered" in m, m)

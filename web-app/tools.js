@@ -56,6 +56,7 @@ for (const w of ["#tiles", "#to-help", "#t-help"]) $(w).addEventListener("click"
 // Opens once after an update, only for people who already had the app. "What's new" at the bottom opens it any time.
 // For an update or fix people would notice: put an entry on top with the next number. Small fixes get no entry, so nothing opens.
 const NEWS = [
+  { id: 4, v: "0.2.4", items: [["Redact several PDFs at once", "Open all your bank statements together and search them in one go. Each file is saved as its own new PDF, or all of them in one .zip.", "redact"]] },
   { id: 3, v: "0.2.4", items: [["Redact: no more drawing by accident", "Photos and PDF pages now open in their own full-screen editor when you tap them, so scrolling past one never draws on it. Use two fingers to zoom in.", "redact"]] },
   { id: 2, v: "0.2.4", items: [["Black out parts of a PDF", "Redact now opens PDFs too. Search for a name or number, or draw boxes, to hide it in a bank statement, payslip or contract. The covered text is really removed, and the new file is checked before you save it.", "redact"]] },
   { id: 1, v: "0.2.3", items: [["What can this app do?", "A page on the first screen explains every tool, step by step.", "help"]] },
@@ -250,7 +251,7 @@ TOOL_INIT.redact = () => {
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("#rd-del").click(); }
     if (e.key === "Escape") { e.preventDefault(); select(-1); render(); }   // once more closes the editor
   });
-  TOOL_DROP.redact = (files) => { const d = files.find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (d) { $("#rd-new").click(); redactPdf.open(d); return; } const f = files.find((x) => /^image\//.test(x.type) || isHeic(x)); if (f) { redactPdf.close(); open(f); } };
+  TOOL_DROP.redact = (files) => { const d = files.filter((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (d.length) { $("#rd-new").click(); redactPdf.add(d); return; } const f = files.find((x) => /^image\//.test(x.type) || isHeic(x)); if (f) { redactPdf.close(); open(f); } };
   wireDrop($("#t-redact"));
   async function open(file) {
     $("#rd-info").textContent = "Opening…";
@@ -356,34 +357,42 @@ TOOL_INIT.redact = () => {
 // Boxes are kept in points of the page as you see it (upright, scale 1).
 const redactPdf = (() => {
   const shut = (d) => { try { const r = d.loadingTask.destroy(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
-  let doc = null, name = "", pages = [], at = 0, sel = -1, tool = "mark", zoom = 1, act = null, past = [], job = 0, quality = "mid", pageCv = null, pending = null, drawn = 0, ready = false;
+  let doc = null, files = [], pages = [], at = 0, sel = -1, tool = "mark", zoom = 1, act = null, past = [], job = 0, quality = "mid", pageCv = null, queue = [], broken = [], busy = false, lastPw = "", drawn = 0, ready = false;
   const cv = $("#rp-canvas"), ctx = cv.getContext("2d"), stage = $("#rp-stage"), ed = $("#rp-ed"), grid = $("#rp-pages");
   const say = (t) => ($("#rp-msg").textContent = t || ""), total = () => pages.reduce((n, p) => n + p.boxes.length, 0), plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
+  // pages: all pages of all files in one row. Each knows its file (f) and its number in that file (no).
   function close() {
-    job++; if (doc) shut(doc); doc = null; pages = []; past = []; sel = -1; act = null; pageCv = null; pending = null; zoom = 1;
+    job++; files.forEach((f) => shut(f.doc)); doc = null; files = []; pages = []; past = []; queue = []; broken = []; busy = false; lastPw = ""; sel = -1; act = null; pageCv = null; zoom = 1; at = 0; grid.innerHTML = "";
     $("#rp-work").hidden = $("#rp-lock").hidden = $("#rp-res").hidden = true; $("#rp-pw").value = $("#rp-q").value = ""; $("#rp-status").textContent = ""; say("");
     if ($("#rd-work").hidden) $("#rd-empty").hidden = false;
   }
-  async function open(file, password) {
-    if (!password) close(); const my = ++job; $("#rp-status").textContent = "Opening…";
-    try {
-      const lib = await pdfjs(), data = new Uint8Array(await file.arrayBuffer());
-      const d = await lib.getDocument({ data, password, isEvalSupported: false, enableXfa: false }).promise;
-      if (my !== job) { shut(d); return; }
-      const all = [];
-      for (let i = 1; i <= d.numPages; i++) { const pg = await d.getPage(i), v = pg.getViewport({ scale: 1 }); all.push({ w: v.width, h: v.height, boxes: [], text: null }); if (my !== job) { shut(d); return; } }
-      doc = d; name = file.name || "document.pdf"; pages = all; at = 0; past = []; sel = -1; zoom = 1; pending = null;
-      $("#rp-status").textContent = ""; $("#rp-pw").value = ""; $("#rp-lock").hidden = true; $("#rd-empty").hidden = true; $("#rp-work").hidden = false; setTool("mark"); say("");
-      thumbs(); list(); requestAnimationFrame(() => showTop($("#rp-work")));
-    } catch (e) {
-      if (my !== job) return; $("#rp-status").textContent = "";
-      if (e && e.name === "PasswordException") { pending = file; $("#rd-empty").hidden = true; $("#rp-lock").hidden = false; $("#rp-pwmsg").textContent = password ? "That password didn't open this PDF. Try again." : ""; $("#rp-pw").focus(); }
-      else $("#rp-status").textContent = "This PDF couldn't be read. It may be damaged.";
-    }
+  function add(list) { if (!doc) { close(); doc = {}; } queue.push(...list); pump(); }
+  const locked = (e) => e && e.name === "PasswordException";
+  async function read(file, password) {
+    const lib = await pdfjs(), d = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), password, isEvalSupported: false, enableXfa: false }).promise, f = { doc: d, name: file.name || "document.pdf", pages: [] };
+    try { for (let i = 1; i <= d.numPages; i++) { const v = (await d.getPage(i)).getViewport({ scale: 1 }); f.pages.push({ f, no: i, w: v.width, h: v.height, boxes: [], text: null }); } } catch (e) { shut(d); throw e; } return f;
   }
+  // Opens the waiting files one by one. It stops to ask for a password; a password that worked is tried on the next file first.
+  async function pump(typed) {
+    if (busy || !doc) return; busy = true; const my = doc;
+    while (queue.length) {
+      const file = queue[0], t = queue.length > 1 || files.length ? `Opening ${file.name}…` : "Opening…"; if (files.length) say(t); else $("#rp-status").textContent = t;
+      let got = null, err = null; for (const pw of typed !== undefined ? [typed] : lastPw ? [undefined, lastPw] : [undefined]) { try { got = await read(file, pw); if (pw) lastPw = pw; break; } catch (e) { err = e; if (!locked(e)) break; } }
+      if (doc !== my) { if (got) shut(got.doc); return; }
+      if (got) { queue.shift(); files.push(got); pages.push(...got.pages); stale(); }
+      else if (locked(err)) { busy = false; $("#rd-empty").hidden = $("#rp-work").hidden = true; $("#rp-lock").hidden = false; $("#rp-pwname").textContent = file.name; $("#rp-cancel").textContent = files.length || queue.length > 1 ? "SKIP THIS FILE" : "CANCEL"; $("#rp-pwmsg").textContent = typed !== undefined ? "That password didn't open this PDF. Try again." : ""; $("#rp-pw").value = ""; $("#rp-pw").focus(); return; }
+      else { queue.shift(); broken.push(file.name); }
+      typed = undefined;
+    }
+    busy = false; const bad = broken; broken = []; $("#rp-pw").value = "";
+    if (!files.length) { close(); if (bad.length) $("#rp-status").textContent = bad.length > 1 ? "These PDFs couldn't be read. They may be damaged." : "This PDF couldn't be read. It may be damaged."; return; }
+    const first = $("#rp-work").hidden; $("#rp-status").textContent = ""; $("#rp-lock").hidden = true; $("#rd-empty").hidden = true; $("#rp-work").hidden = false;
+    say(bad.length ? `${bad.join(", ")} couldn't be read and ${bad.length > 1 ? "were" : "was"} left out. The file may be damaged.` : ""); if (first) setTool("mark"); thumbs(); list(); if (first) requestAnimationFrame(() => showTop($("#rp-work")));
+  }
+  function remove(f) { if (files.length < 2) return close(); shut(f.doc); files = files.filter((x) => x !== f); pages = pages.filter((p) => p.f !== f); at = 0; sel = -1; stale(); say(""); thumbs(); list(); }
   // ---- drawing a page ----
   async function picture(i, scale) {
-    const pg = await doc.getPage(i + 1), vp = pg.getViewport({ scale }), c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    const pg = await pages[i].f.doc.getPage(pages[i].no), vp = pg.getViewport({ scale }), c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
     const x = c.getContext("2d", { willReadFrequently: false }); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: x, viewport: vp }).promise; return c;
   }
   const fit = () => { const p = pages[at]; return Math.min(stage.clientWidth / p.w, stage.clientHeight / p.h); };
@@ -397,16 +406,17 @@ const redactPdf = (() => {
   // ---- the pages on the tool's own screen: pictures to look at and tap, drawn when they come into view ----
   let eye = null;
   function thumbs() {
-    if (eye) eye.disconnect(); const d = doc;
-    grid.innerHTML = pages.map((p, i) => `<div class="pg" data-p="${i}"><button type="button" class="th" aria-label="Open page ${i + 1}"><canvas width="3" height="4"></canvas><span class="zoom">✎ OPEN</span></button><div class="meta2"><span class="n">Page ${i + 1}</span><span></span></div></div>`).join("");
-    let line = Promise.resolve(); eye = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); const i = +e.target.dataset.p; line = line.then(async () => { if (doc !== d) return; try { const t = await picture(i, 320 / pages[i].w); if (doc === d) { pages[i].small = t; thumb(i); } } catch (x) {} }); } }, { rootMargin: "300px" });
-    grid.querySelectorAll(".pg").forEach((g) => eye.observe(g));
+    if (eye) eye.disconnect(); const many = files.length > 1;
+    grid.innerHTML = files.map((f, n) => (many ? `<div class="rpf" data-f="${n}"><div><b>${esc(f.name)}</b><span></span></div><button type="button" class="ghost" data-rm="${n}" aria-label="Remove ${esc(f.name)}">REMOVE</button></div>` : "") + f.pages.map((p) => `<div class="pg"><button type="button" class="th" aria-label="Open page ${p.no}${many ? " of " + esc(f.name) : ""}"><canvas width="3" height="4"></canvas><span class="zoom">✎ OPEN</span></button><div class="meta2"><span class="n">Page ${p.no}</span><span></span></div></div>`).join("")).join("");
+    grid.querySelectorAll(".pg").forEach((g, i) => { g._p = pages[i]; pages[i].el = g; }); grid.querySelectorAll(".rpf").forEach((g, i) => (files[i].el = g));
+    let line = Promise.resolve(); eye = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); const p = e.target._p; line = line.then(async () => { const i = pages.indexOf(p); if (i < 0) return; try { const t = await picture(i, 320 / p.w); if (pages.includes(p)) { p.small = t; thumb(p); } } catch (x) {} }); } }, { rootMargin: "300px" });
+    for (const p of pages) if (!p.small) eye.observe(p.el);
   }
-  function thumb(i) {
-    const p = pages[i], g = grid.children[i]; if (!g) return; const n = p.boxes.length; g.classList.toggle("has", !!n); g.querySelector(".meta2 span:last-child").textContent = n ? plural(n, "box", "boxes") : "";
+  function thumb(p) {
+    const g = p.el; if (!g) return; const n = p.boxes.length; g.classList.toggle("has", !!n); g.querySelector(".meta2 span:last-child").textContent = n ? plural(n, "box", "boxes") : "";
     if (!p.small) return; const c = g.querySelector("canvas"), x = c.getContext("2d"), s = p.small.width / p.w; c.width = p.small.width; c.height = p.small.height; x.drawImage(p.small, 0, 0); x.fillStyle = "#000"; for (const b of p.boxes) x.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
   }
-  grid.addEventListener("click", (e) => { const g = e.target.closest(".pg"); if (g) edit(+g.dataset.p); });
+  grid.addEventListener("click", (e) => { const r = e.target.closest("[data-rm]"); if (r) return remove(files[+r.dataset.rm]); const g = e.target.closest(".pg"); if (g) edit(pages.indexOf(g._p)); });
   const k = () => cv.width / pages[at].w;                                          // canvas pixels per point
   const px = () => pages[at].w / Math.max(1, cv.getBoundingClientRect().width);     // points per screen pixel
   const corners = (b) => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]];
@@ -420,15 +430,19 @@ const redactPdf = (() => {
   }
   function bar() {
     const n = total(), on = pages.filter((p) => p.boxes.length).length, t = n ? `${plural(n, "box", "boxes")} on ${plural(on, "page")}.` : "Nothing marked yet."; $("#rp-del").disabled = sel < 0; $("#rp-undo").disabled = $("#rp-eundo").disabled = !past.length; $("#rp-clear").disabled = $("#rp-go").disabled = !n;
-    $("#rp-info").textContent = `${plural(pages.length, "page")}. ${t}`; if (at < 0) return;
+    const many = files.length > 1;
+    $("#rp-info").textContent = `${many ? files.length + " files, " : ""}${plural(pages.length, "page")}. ${t}`; $("#rp-go").textContent = many ? "BLACK OUT THE PDFs" : "BLACK OUT THE PDF";
+    $("#rp-how").textContent = many ? "You get a separate new PDF for each file you marked, with all its pages in it. SAVE appears when they are ready." : "You get one new PDF with all the pages in it. Mark something first, then tap the button. SAVE appears when it is ready.";
+    for (const f of files) if (many && f.el) { const m = f.pages.reduce((a, p) => a + p.boxes.length, 0); f.el.querySelector("span").textContent = `${plural(f.pages.length, "page")}, ${m ? plural(m, "box", "boxes") : "nothing marked yet"}`; }
+    if (at < 0 || !pages[at]) return;
     $("#rp-prev").disabled = at === 0; $("#rp-next").disabled = at === pages.length - 1; $("#rp-out").disabled = zoom <= 1; $("#rp-in").disabled = zoom >= 5;
-    const m = pages[at] ? pages[at].boxes.length : 0; $("#rp-et").textContent = `PAGE ${at + 1} OF ${pages.length}`; $("#rp-einfo").textContent = sel >= 0 ? "Drag to move it, or pull a corner." : tool === "move" ? "Drag to move around the page." : m ? `${plural(m, "box", "boxes")} on this page. Tap one to change it.` : "Drag over what you want to hide.";
+    const m = pages[at] ? pages[at].boxes.length : 0; const q = pages[at]; $("#rp-et").textContent = `PAGE ${q.no} OF ${q.f.pages.length}${many ? " · " + q.f.name : ""}`; $("#rp-einfo").textContent = sel >= 0 ? "Drag to move it, or pull a corner." : tool === "move" ? "Drag to move around the page." : m ? `${plural(m, "box", "boxes")} on this page. Tap one to change it.` : "Drag over what you want to hide.";
   }
-  const list = () => { pages.forEach((p, i) => thumb(i)); bar(); };
+  const list = () => { pages.forEach(thumb); bar(); };
   // ---- changes ----
-  const keep = () => { past.push(pages.map((p) => p.boxes.map((b) => ({ ...b })))); if (past.length > 60) past.shift(); stale(); };
+  const keep = () => { past.push(new Map(pages.map((p) => [p, p.boxes.map((b) => ({ ...b }))]))); if (past.length > 60) past.shift(); stale(); };
   const stale = () => { job++; $("#rp-res").hidden = true; $("#rp-res").innerHTML = ""; };
-  function undo() { const s = past.pop(); if (!s) return; stale(); pages.forEach((p, i) => (p.boxes = s[i])); sel = -1; list(); paint(); }
+  function undo() { const s = past.pop(); if (!s) return; stale(); pages.forEach((p) => (p.boxes = s.get(p) || [])); sel = -1; list(); paint(); }
   function setTool(t) { tool = t; $("#rp-tool").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t)); stage.classList.toggle("moving", t === "move"); if (t === "move") { sel = -1; if (doc) paint(); } bar(); }
   const pt = (e) => { const b = cv.getBoundingClientRect(), p = pages[at]; return { x: (e.clientX - b.left) * p.w / b.width, y: (e.clientY - b.top) * p.h / b.height }; };
   const clampBox = (x0, y0, x1, y1) => { const p = pages[at], a = Math.max(0, Math.min(x0, x1)), b = Math.max(0, Math.min(y0, y1)); return { x: a, y: b, w: Math.min(p.w, Math.max(x0, x1)) - a, h: Math.min(p.h, Math.max(y0, y1)) - b }; };
@@ -468,7 +482,7 @@ const redactPdf = (() => {
   // The text of a page as lines of pieces, each letter knowing which piece it came from.
   let mctx = null;
   async function words(i) {
-    if (pages[i].text) return pages[i].text; const pg = await doc.getPage(i + 1), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent(), T = vp.transform, chars = []; let prev = null;
+    if (pages[i].text) return pages[i].text; const page = pages[i], pg = await page.f.doc.getPage(page.no), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent(), T = vp.transform, chars = []; let prev = null;
     mctx = mctx || document.createElement("canvas").getContext("2d");
     for (const it of tc.items) {
       if (typeof it.str !== "string") continue;
@@ -488,7 +502,7 @@ const redactPdf = (() => {
       const at2 = (x, y) => [T[0] * x + T[2] * y + T[4], T[1] * x + T[3] * y + T[5]], [x0, y0] = at2(an.rect[0], an.rect[1]), [x1, y1] = at2(an.rect[2], an.rect[3]), o = { rect: { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) } };
       chars.push({ c: "\n" }); for (const q of v.normalize("NFKC")) chars.push({ c: /[\r\n]/.test(q) ? "\n" : q, o, n: 0, z: 0 }); chars.push({ c: "\n" });
     }
-    return (pages[i].text = chars);
+    return (page.text = chars);
   }
   const PAT = {
     mail: [/[\w.+%-]+@[\w-]+(?:\.[\w-]+)+/g, "email address", "email addresses"],
@@ -530,41 +544,56 @@ const redactPdf = (() => {
   }
   async function find(what) { const d = doc; try { await search(what); } catch (e) { console.error(e); if (doc === d) say("The search stopped because part of this PDF couldn't be read. Mark what you want to hide by hand."); } }
   async function search(what) {
-    if (!doc) return; const my = doc; const found = [], blind = []; let n = 0;
+    if (!doc) return; const set = pages, size = pages.length, moved = () => { if (pages === set && pages.length === size) return false; if (doc) say("The files changed, so the search stopped. Search again."); return true; }, found = [], blind = []; let n = 0;   // adding or removing a file ends the search
     for (let i = 0; i < pages.length; i++) {
-      say(pages.length > 3 ? `Searching page ${i + 1} of ${pages.length}…` : "Searching…"); const chars = await words(i); if (my !== doc) return;
-      if (!chars.some((c) => c.o && /\S/.test(c.c))) { blind.push(i + 1); continue; }
-      const m = matches(chars, what); if (!m.length) continue; const scale = Math.min(3, Math.sqrt(12e6 / (pages[i].w * pages[i].h))), pic = await picture(i, scale); if (my !== doc) return;
+      say(pages.length > 3 ? `Searching page ${i + 1} of ${pages.length}…` : "Searching…"); const chars = await words(i); if (moved()) return;
+      if (!chars.some((c) => c.o && /\S/.test(c.c))) { blind.push(pages[i]); continue; }
+      const m = matches(chars, what); if (!m.length) continue; const scale = Math.min(3, Math.sqrt(12e6 / (pages[i].w * pages[i].h))), pic = await picture(i, scale); if (moved()) return;
       const g = pages[i]; for (const r of m) { n++; for (const b of boxesFor(chars, r, pic, scale)) { const x = Math.max(0, b.x), y = Math.max(0, b.y), w = Math.min(g.w, b.x + b.w) - x, h = Math.min(g.h, b.y + b.h) - y; if (w > 0 && h > 0) found.push([i, { x, y, w, h }]); } }
     }
     const inside = (b, c) => b.x >= c.x - 0.5 && b.y >= c.y - 0.5 && b.x + b.w <= c.x + c.w + 0.5 && b.y + b.h <= c.y + c.h + 0.5, fresh = found.filter(([i, b]) => !pages[i].boxes.some((c) => inside(b, c)));
-    const scans = blind.length ? ` Page${blind.length > 1 ? "s" : ""} ${blind.length > 8 ? blind.slice(0, 8).join(", ") + " and more" : blind.join(", ")} ${blind.length > 1 ? "have" : "has"} no text to search, so mark ${blind.length > 1 ? "them" : "it"} by hand.` : "";
+    const nums = (ps) => `page${ps.length > 1 ? "s" : ""} ${ps.length > 10 ? ps.slice(0, 10).map((p) => p.no).join(", ") + " and more" : ps.map((p) => p.no).join(", ")}`;
+    const where = (ps) => (files.length < 2 ? nums(ps) : files.filter((f) => ps.some((p) => p.f === f)).map((f) => `${f.name} (${nums(ps.filter((p) => p.f === f))})`).join(", "));
+    const scans = blind.length ? ` No text to search on ${where(blind)}, so mark ${blind.length > 1 ? "them" : "it"} by hand.` : "";
     if (!n) { say((what.pat ? `No ${PAT[what.pat][2] || PAT[what.pat][1] + "s"} found.` : `"${what.q}" was not found.`) + scans); return; }
     if (fresh.length) { keep(); for (const [i, b] of fresh) pages[i].boxes.push(b); }
-    const on = [...new Set(found.map((f) => f[0]))], label = what.pat ? plural(n, PAT[what.pat][1], PAT[what.pat][2]) : `"${what.q}" ${n === 1 ? "once" : n + " times"}`;
-    say(`Found ${label}, on page${on.length > 1 ? "s" : ""} ${on.length > 10 ? on.slice(0, 10).map((i) => i + 1).join(", ") + " and more" : on.map((i) => i + 1).join(", ")}. ${fresh.length ? "The boxes are in place: check them." : "All of it was already covered."}${scans}`);
+    const on = [...new Set(found.map((f) => pages[f[0]]))], label = what.pat ? plural(n, PAT[what.pat][1], PAT[what.pat][2]) : `"${what.q}" ${n === 1 ? "once" : n + " times"}`, none = files.filter((f) => !on.some((p) => p.f === f) && !f.pages.every((p) => blind.includes(p)));
+    say(`Found ${label}, ${files.length > 1 ? "in" : "on"} ${where(on)}. ${fresh.length ? "The boxes are in place: check them." : "All of it was already covered."}${none.length ? ` Not found in ${none.map((f) => f.name).join(", ")}.` : ""}${scans}`);
     sel = -1; list();
   }
   // ---- making and checking the new PDF ----
   async function make() {
-    if (!total()) return; stale(); const my = job, o = $("#rp-res"), Q = { small: [110, 0.6], mid: [170, 0.8], sharp: [250, 0.9] }[quality]; o.hidden = false; o.className = "result"; $("#rp-go").disabled = true;
-    try {
-      await loadScript("pdflib"); const L = window.PDFLib, out = await L.PDFDocument.create({ updateMetadata: false });
-      for (let i = 0; i < pages.length; i++) {
-        o.textContent = `Making page ${i + 1} of ${pages.length}…`; const p = pages[i], s = Math.min(Q[0] / 72, Math.sqrt(30e6 / (p.w * p.h))), c = await picture(i, s); if (my !== job) return;
-        const x = c.getContext("2d"); x.fillStyle = "#000"; for (const b of p.boxes) { const X = Math.floor(b.x * s), Y = Math.floor(b.y * s); x.fillRect(X, Y, Math.ceil((b.x + b.w) * s) - X, Math.ceil((b.y + b.h) * s) - Y); }
-        const im = await out.embedJpg(new Uint8Array(await (await canvasBlob(c, "image/jpeg", Q[1])).arrayBuffer())); out.addPage([p.w, p.h]).drawImage(im, { x: 0, y: 0, width: p.w, height: p.h }); c.width = c.height = 1; if (my !== job) return;
+    if (!total()) return; stale(); const my = job, o = $("#rp-res"), many = files.length > 1, done = []; o.hidden = false; o.className = "result"; $("#rp-go").disabled = true;
+    const now = document.createElement("div"); o.append(now); const block = (f, html) => { const d = document.createElement("div"); d.className = "rpr"; if (many) { const b = document.createElement("p"); b.className = "rpname"; b.textContent = f.name; d.append(b); } const t = document.createElement("div"); t.innerHTML = html; d.append(t); o.insertBefore(d, now); return d; };
+    const todo = files.filter((f) => f.pages.some((p) => p.boxes.length)), names = uniqueNames(todo.map((f) => baseName(f.name) + "_redacted.pdf"));
+    for (const [n, f] of todo.entries()) {
+      try {
+        const blob = await build(f, my, (t) => (now.textContent = (many ? f.name + ": " : "") + t)); if (my !== job) return; done.push({ name: names[n], blob });
+        const d = block(f, `<b>READY AND CHECKED ✓</b> ${plural(f.pages.length, "page")}, ${plural(f.pages.reduce((a, p) => a + p.boxes.length, 0), "box", "boxes")} solid black, no text left inside the file · ${fmtBytes(blob.size)}<div${many ? "" : ' id="rp-sv"'} class="rpsv"></div>`);
+        saveBar(d.querySelector(".rpsv"), blob, names[n], many ? "" : LOOK);
+      } catch (e) {
+        if (my !== job) return; console.error(e); if (!many) o.className = "result bad"; block(f, `<span class="no">${esc(e.check ? `The check failed (${e.check}), so this file can't be saved.` : "The PDF couldn't be made: " + (e.message || e))} Your original is not changed.</span>`);
       }
-      o.textContent = "Checking the new PDF…"; const bytes = await out.save({ useObjectStreams: true }); const bad = await check(bytes, my); if (my !== job) return;
-      if (bad) { o.className = "result bad"; o.textContent = `The check failed (${bad}), so this file can't be saved. Your original is not changed.`; return; }
-      const blob = new Blob([bytes], { type: "application/pdf" }), n = total();
-      o.innerHTML = `<b>READY AND CHECKED ✓</b> ${plural(pages.length, "page")}, ${plural(n, "box", "boxes")} solid black, no text left inside the file · ${fmtBytes(blob.size)}<div id="rp-sv"></div>`;
-      saveBar($("#rp-sv"), blob, baseName(name) + "_redacted.pdf", "Open the new file and look at every page before you send it. The file name is kept: change it if it gives something away."); requestAnimationFrame(() => o.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-    } catch (e) { if (my === job) { o.className = "result bad"; o.textContent = "The PDF couldn't be made: " + (e.message || e); console.error(e); } }
-    finally { if (doc) bar(); }
+    }
+    for (const f of files) if (!todo.includes(f)) block(f, "Nothing was marked in this file, so no new copy was made.");
+    if (done.length > 1 && done.reduce((a, d) => a + d.blob.size, 0) < 2e8) {
+      now.textContent = "Putting them together…"; try { const z = await makeZip(done); if (my !== job) return; const d = block({ name: `All ${done.length} together in one .zip` }, `${fmtBytes(z.size)}<div id="rp-zip"></div>`); saveBar(d.querySelector("#rp-zip"), z, "redacted_PDFs.zip"); } catch (e) { if (my !== job) return; console.error(e); }   // each file can still be saved by itself
+    }
+    now.remove(); if (many && done.length) { const p = document.createElement("p"); p.className = "hint"; p.textContent = LOOK.replace("the new file", "each new file").replace("The file name is kept: change it", "File names are kept: change one"); o.append(p); }
+    bar(); requestAnimationFrame(() => o.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
+  const LOOK = "Open the new file and look at every page before you send it. The file name is kept: change it if it gives something away.";
+  async function build(f, my, tell) {
+    const Q = { small: [110, 0.6], mid: [170, 0.8], sharp: [250, 0.9] }[quality]; await loadScript("pdflib"); const L = window.PDFLib, out = await L.PDFDocument.create({ updateMetadata: false });
+    for (const p of f.pages) {
+      tell(`Making page ${p.no} of ${f.pages.length}…`); const s = Math.min(Q[0] / 72, Math.sqrt(30e6 / (p.w * p.h))), c = await picture(pages.indexOf(p), s); if (my !== job) return null;
+      const x = c.getContext("2d"); x.fillStyle = "#000"; for (const b of p.boxes) { const X = Math.floor(b.x * s), Y = Math.floor(b.y * s); x.fillRect(X, Y, Math.ceil((b.x + b.w) * s) - X, Math.ceil((b.y + b.h) * s) - Y); }
+      const im = await out.embedJpg(new Uint8Array(await (await canvasBlob(c, "image/jpeg", Q[1])).arrayBuffer())); out.addPage([p.w, p.h]).drawImage(im, { x: 0, y: 0, width: p.w, height: p.h }); c.width = c.height = 1; if (my !== job) return null;
+    }
+    tell("Checking the new PDF…"); const bytes = await out.save({ useObjectStreams: true }), bad = await check(bytes, f.pages, my); if (bad) throw Object.assign(new Error(bad), { check: bad }); return new Blob([bytes], { type: "application/pdf" });
   }
   // Opens the finished file like anyone else would: there may be no text, notes or details in it, and every box must be black.
-  async function check(bytes, my) {
+  async function check(bytes, pages, my) {
     const lib = await pdfjs(), d = await lib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
     try {
       if (d.numPages !== pages.length) return "pages are missing"; const info = (await d.getMetadata()).info || {}; if (["Title", "Author", "Subject", "Keywords"].some((f) => info[f])) return "it has document details";
@@ -578,23 +607,24 @@ const redactPdf = (() => {
     } finally { shut(d); }
   }
   // ---- buttons ----
-  $("#rp-pick").onclick = () => $("#rp-file").click(); $("#rp-file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) open(f); };
-  $("#rp-open").onclick = () => { if (pending && $("#rp-pw").value) open(pending, $("#rp-pw").value); }; $("#rp-pw").onkeydown = (e) => { if (e.key === "Enter") $("#rp-open").click(); }; $("#rp-cancel").onclick = close; $("#rp-new").onclick = close;
+  $("#rp-pick").onclick = $("#rp-add").onclick = () => $("#rp-file").click(); $("#rp-file").onchange = (e) => { const l = [...e.target.files]; e.target.value = ""; if (l.length) add(l); };
+  $("#rp-open").onclick = () => { if ($("#rp-pw").value) { $("#rp-pwmsg").textContent = ""; pump($("#rp-pw").value); } }; $("#rp-pw").onkeydown = (e) => { if (e.key === "Enter") $("#rp-open").click(); }; $("#rp-new").onclick = close;
+  $("#rp-cancel").onclick = () => { if (busy) return; queue.shift(); if (!queue.length && !files.length) return close(); $("#rp-lock").hidden = true; pump(); };
   $("#rp-find").onclick = () => { const q = $("#rp-q").value.trim(); if (q.length < 2) { say("Type at least two letters or numbers."); $("#rp-q").focus(); return; } $("#rp-q").blur(); find({ q }); }; $("#rp-q").onkeydown = (e) => { if (e.key === "Enter") $("#rp-find").click(); };
   $("#rp-work .rpq").addEventListener("click", (e) => { const b = e.target.closest("[data-pat]"); if (b) find({ pat: b.dataset.pat }); });
   $("#rp-tool").addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (b) setTool(b.dataset.tool); });
-  segPick($("#rp-size"), "q", (q) => { quality = q; stale(); });
+  segPick($("#rp-size"), "q", (q) => { quality = q; stale(); bar(); });
   let sharpen = 0; const zoomed = (z, now) => { zoom = Math.max(1, Math.min(5, z)); wide(); paint(); clearTimeout(sharpen); if (now) sharpen = setTimeout(() => { if (ed.open) show(at); }, 120); };
   pinchZoom(stage, cv, () => zoom, zoomed, () => { act = null; });
   $("#rp-in").onclick = () => zoomMiddle(stage, cv, () => zoomed(zoom + 0.5, true)); $("#rp-out").onclick = () => zoomMiddle(stage, cv, () => zoomed(zoom - 0.5, true));
   const turn = (i) => { stage.scrollTop = 0; show(i); }; $("#rp-prev").onclick = () => turn(at - 1); $("#rp-next").onclick = () => turn(at + 1);
-  wireEditor(ed, $("#rp-done"), () => { act = null; sel = -1; drawn++; pageCv = null; ready = false; if (doc) { list(); const g = grid.children[at]; if (g) g.scrollIntoView({ block: "nearest" }); } });
+  wireEditor(ed, $("#rp-done"), () => { act = null; sel = -1; drawn++; pageCv = null; ready = false; if (doc) { list(); const g = pages[at] && pages[at].el; if (g) g.scrollIntoView({ block: "nearest" }); } });
   $("#rp-eundo").onclick = undo;
   $("#rp-undo").onclick = undo; $("#rp-clear").onclick = () => { keep(); pages.forEach((p) => (p.boxes = [])); sel = -1; say(""); list(); paint(); };
   $("#rp-del").onclick = () => { if (sel < 0) return; keep(); pages[at].boxes.splice(sel, 1); sel = -1; list(); paint(); }; $("#rp-go").onclick = make;
   addEventListener("keydown", (e) => { if (!ed.open || !doc) return; if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); $("#rp-del").click(); } else if (e.key === "Escape" && sel >= 0) { e.preventDefault(); sel = -1; paint(); } else if (e.key === "ArrowRight" && at < pages.length - 1) turn(at + 1); else if (e.key === "ArrowLeft" && at > 0) turn(at - 1); else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); } });
   let rz = 0; addEventListener("resize", () => { if (!ed.open || !doc) return; clearTimeout(rz); rz = setTimeout(() => show(at), 200); });
-  return { open, close };
+  return { add, close };
 })();
 
 // ===================== DOCUMENT SCANNER =====================

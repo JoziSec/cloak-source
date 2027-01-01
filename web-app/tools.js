@@ -52,6 +52,27 @@ for (const w of ["#tiles", "#to-help", "#t-help"]) $(w).addEventListener("click"
   if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) $("#ios-hint").hidden = false;
 })();
 
+// ---------- what's new ----------
+// Opens once after an update, only for people who already had the app. "What's new" at the bottom opens it any time.
+// For an update or fix people would notice: put an entry on top with the next number. Small fixes get no entry, so nothing opens.
+const NEWS = [
+  { id: 2, v: "0.2.4", items: [["Black out parts of a PDF", "Redact now opens PDFs too. Search for a name or number, or draw boxes, to hide it in a bank statement, payslip or contract. The covered text is really removed, and the new file is checked before you save it.", "redact"]] },
+  { id: 1, v: "0.2.3", items: [["What can this app do?", "A page on the first screen explains every tool, step by step.", "help"]] },
+];
+(function news() {
+  const d = $("#newsdlg"), shut = () => (d.close ? d.close() : d.removeAttribute("open"));
+  const show = (list) => {
+    $("#newsl").innerHTML = list.map((n) => `<h3>Version ${esc(n.v)}</h3>` + n.items.map(([t, text, to]) => `<div class="nw"><b>${esc(t)}</b><p>${esc(text)}</p>${to ? `<button class="ghost" type="button" data-to="${esc(to)}">SHOW ME</button>` : ""}</div>`).join("")).join("");
+    if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+  };
+  $("#newsgo").onclick = () => show(NEWS.slice(0, 4)); $("#newsx").onclick = $("#newsok").onclick = shut;
+  d.addEventListener("click", (e) => { if (e.target === d) shut(); const b = e.target.closest("[data-to]"); if (b) { shut(); go(b.dataset.to, "push"); } });
+  // A page that is already run by the offline worker means the app was here before this visit.
+  const sw = location.protocol !== "file:" && navigator.serviceWorker, had = !!(sw && sw.controller); if (!sw || /[?&]shared=/.test(location.search)) return;
+  let seen = 0, kept = false; try { seen = +localStorage.getItem("np-news") || 0; if (seen >= NEWS[0].id) return; localStorage.setItem("np-news", NEWS[0].id); kept = +localStorage.getItem("np-news") === NEWS[0].id; } catch (e) {}   // noted before it opens, so it can't keep coming back
+  if (had && kept) setTimeout(() => { if (!document.querySelector("dialog[open]")) show(seen ? NEWS.filter((n) => n.id > seen) : NEWS.slice(0, 1)); }, 700);
+})();
+
 // ---------- third-party code, loaded only when a tool needs it ----------
 const VENDOR = { pdflib: "vendor/pdf-lib.min.js", pdfjs: "vendor/pdf.min.js", pdfworker: "vendor/pdf.worker.min.js", heif: "vendor/libheif-bundle.js", jsqr: "vendor/jsQR.js", qpdf: "vendor/qpdf.js", zxcvbn: "vendor/zxcvbn.js", words: "vendor/eff-words.js" };
 const vendorURLs = {};

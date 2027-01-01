@@ -45,7 +45,7 @@ This makes two things:
 
 The file-reading engine is written in Go (`web-app/*.go`) and compiled to WebAssembly. The page itself is plain HTML, CSS and JavaScript with no framework and no build step beyond `build.sh`.
 
-When publishing an update, raise `VERSION` at the top of `web-app/sw.js` so installed copies refresh. If you change the app icons, give the files new names, because browsers only fetch an installed app's icon again when its file name changes.
+When publishing an update, raise `VERSION` at the top of `web-app/sw.js` so installed copies refresh. Tell people what changed too: put an entry on top of `NEWS` in `web-app/tools.js`, with the next `id`. It opens once after the update, and only for people who already had the app. Skip it for small fixes nobody would notice. If you change the app icons, give the files new names, because browsers only fetch an installed app's icon again when its file name changes.
 
 ## Tests
 

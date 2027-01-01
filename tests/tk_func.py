@@ -21,6 +21,8 @@ def ok(name, cond, info=""):
 def dl(pg, click, name):
     with pg.expect_download(timeout=90000) as d: click()
     p = OUT + name; d.value.save_as(p); return p, d.value.suggested_filename
+def rdsave(pg, name):  # leave the photo editor, save, and open it again
+    pg.click("#rd-done"); pg.wait_for_timeout(800); r = dl(pg, lambda: dlbtn(pg, "#rd-save").click(), name); pg.click("#rd-edit"); pg.wait_for_timeout(300); return r
 def dlbtn(pg, scope): return pg.locator(scope + " button", has_text=re.compile(r"^(SAVE TO…|SAVE)$")).first
 try:
   with sync_playwright() as pw:
@@ -47,7 +49,7 @@ try:
     pg.keyboard.press("Escape"); pg.click("#rd-mode [data-mode=pixel]"); drag(.6, .6, .9, .9)
     pg.keyboard.press("Escape"); pg.click("#rd-mode [data-mode=blur]"); drag(.6, .1, .9, .4)
     pg.wait_for_timeout(600); ok("redact: 3 areas counted", "3 areas" in pg.inner_text("#rd-info"), pg.inner_text("#rd-info"))
-    p, n = dl(pg, lambda: dlbtn(pg, "#rd-save").click(), "redacted.jpg")
+    p, n = rdsave(pg, "redacted.jpg")
     im = np.array(Image.open(p).convert("RGB")); Ho, Wo = im.shape[:2]
     blk = im[int(Ho*.15):int(Ho*.35), int(Wo*.15):int(Wo*.35)]
     ok("redact: same size as original", (Wo, Ho) == (W, H), f"{Wo}x{Ho}")
@@ -71,11 +73,11 @@ try:
     r = shape_case("oval", .1, .2, .7, .5)
     ok("redact oval: wide oval, corners untouched", r["w"] > r["h"] * 1.5 and r["mid"] == 0 and r["corner"] > 0, str(r))
     pg.click("#rd-mode [data-mode=pixel]"); pg.click("#rd-clear"); pg.click("#rd-shape [data-shape=circle]"); drag(.55, .55, .9, .9); pg.wait_for_timeout(500)
-    p, _ = dl(pg, lambda: dlbtn(pg, "#rd-save").click(), "circle.jpg")
+    p, _ = rdsave(pg, "circle.jpg")
     ok("redact circle pixelate: saves", Image.open(p).size == (W, H))
     pg.click("#rd-shape [data-shape=rect]"); pg.click("#rd-mode [data-mode=black]")
     # ---- adjust after drawing: move, resize, change effect, delete; handles never saved ----
-    pg.click("#rd-clear"); pg.keyboard.press("Escape"); pg.click("#rd-shape [data-shape=rect]"); pg.click("#rd-mode [data-mode=black]")
+    pg.click("#rd-clear"); pg.click("#rd-shape [data-shape=rect]"); pg.click("#rd-mode [data-mode=black]")
     drag(.1, .1, .3, .3); pg.wait_for_timeout(300)
     px = lambda fx, fy: pg.evaluate(f"(() => {{ const c = document.querySelector('#rd-canvas'), d = c.getContext('2d').getImageData(Math.round(c.width*{fx}), Math.round(c.height*{fy}), 1, 1).data; return d[0]+d[1]+d[2]; }})()")
     drag(.2, .2, .7, .6); pg.wait_for_timeout(400)   # grab the middle and move it
@@ -86,14 +88,14 @@ try:
     ok("redact adjust: corner resizes it bigger", after > before * 1.3, f"{before} -> {after} black px")
     pg.click("#rd-mode [data-mode=pixel]"); pg.wait_for_timeout(400)
     ok("redact adjust: effect buttons change the selected shape", px(.75, .75) > 0, str(px(.75, .75)))
-    p, _ = dl(pg, lambda: dlbtn(pg, "#rd-save").click(), "adj.jpg")
+    p, _ = rdsave(pg, "adj.jpg")
     a_ = np.array(Image.open(p).convert("RGB")).astype(int); pink = ((a_[..., 0] > 200) & (a_[..., 1] < 120) & (a_[..., 2] > 170)).sum()
     ok("redact adjust: selection outline/handles not in the saved photo", pink == 0, f"pink px={pink}")
-    pg.keyboard.press("Delete"); pg.wait_for_timeout(300)
+    (lambda b: pg.mouse.click(b["x"] + .75 * b["width"], b["y"] + .75 * b["height"]))(pg.locator("#rd-canvas").bounding_box()); pg.keyboard.press("Delete"); pg.wait_for_timeout(300)
     ok("redact adjust: Delete removes the selected shape", "nothing hidden" in pg.inner_text("#rd-info"), pg.inner_text("#rd-info"))
-    pg.click("#rd-new"); pg.set_input_files("#rd-file", FX + "sample.heic")
+    pg.click("#rd-done"); pg.wait_for_timeout(300); pg.click("#rd-new"); pg.set_input_files("#rd-file", FX + "sample.heic")
     pg.wait_for_function("() => /×/.test(document.querySelector('#rd-info').textContent) || /can't|Couldn't/.test(document.querySelector('#rd-info').textContent)", timeout=60000)
-    ok("redact: opens HEIC (iPhone photo)", "512×340" in pg.inner_text("#rd-info") or "×" in pg.inner_text("#rd-info"), pg.inner_text("#rd-info"))
+    ok("redact: opens HEIC (iPhone photo)", "512×340" in pg.inner_text("#rd-info") or "×" in pg.inner_text("#rd-info"), pg.inner_text("#rd-info")); pg.click("#rd-done"); pg.wait_for_timeout(400)
 
     # ---------------- CONVERT ----------------
     nav(pg, "convert"); pg.click("#cv-fmt [data-f=jpeg]"); pg.select_option("#cv-max", "640"); pg.fill("#cv-target", "")

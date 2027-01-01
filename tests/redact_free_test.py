@@ -33,7 +33,7 @@ try:
         info = pg.inner_text("#rd-info"); check("1 area hidden" in info, f"[{vp}] drawing around something hides it: '{info[:40]}'")
         pg.screenshot(path=f"{OUT}/{tag}_{vp}_freehand.png")
         def save(name):
-            pg.wait_for_selector("#rd-save button", timeout=15000); pg.wait_for_timeout(400)
+            pg.click("#rd-done"); pg.wait_for_selector("#rd-save button", timeout=15000); pg.wait_for_timeout(700)
             with pg.expect_download() as d: pg.click("#rd-save button:text-is('SAVE')")
             path = f"{OUT}/{tag}_{vp}_{name}.jpg"; d.value.save_as(path); return Image.open(path).convert("RGB")
         im = save("free_black"); W, H = im.size
@@ -41,16 +41,17 @@ try:
         check(sum(inside) < 30, f"[{vp}] inside the drawn outline is blacked out {inside}")
         check(sum(abs(a - c) for a, c in zip(corner, o_corner)) < 30, f"[{vp}] outside the outline (corner of its box) is untouched {corner} vs original {o_corner}")
         # change the selected freehand shape to pixelate; move it
-        pg.click("#rd-mode [data-mode=pixel]"); pg.wait_for_timeout(300)
+        tap = lambda fx, fy: (lambda b: pg.mouse.click(b["x"] + fx * b["width"], b["y"] + fy * b["height"]))(pg.locator("#rd-canvas").bounding_box())
+        pg.click("#rd-edit"); pg.wait_for_timeout(300); tap(.4, .55); pg.click("#rd-mode [data-mode=pixel]"); pg.wait_for_timeout(300)
         im2 = save("free_pixel"); px = im2.getpixel((int(0.4 * W), int(0.55 * H)))
         check(sum(px) > 60, f"[{vp}] switching the selected shape to PIXELATE works {px}")
-        bb = pg.locator("#rd-canvas").bounding_box()
+        pg.click("#rd-edit"); pg.wait_for_timeout(300); bb = pg.locator("#rd-canvas").bounding_box()
         pg.mouse.move(bb["x"] + 0.4 * bb["width"], bb["y"] + 0.55 * bb["height"]); pg.mouse.down(); pg.mouse.move(bb["x"] + 0.7 * bb["width"], bb["y"] + 0.55 * bb["height"], steps=8); pg.mouse.up(); pg.wait_for_timeout(400)
         pg.click("#rd-mode [data-mode=black]"); pg.wait_for_timeout(300)
         im3 = save("free_moved"); a = im3.getpixel((int(0.7 * W), int(0.55 * H))); b0 = im3.getpixel((int(0.4 * W), int(0.55 * H)))
         check(sum(a) < 30 and sum(b0) > 60, f"[{vp}] moving the freehand shape moves the black-out with it {a} / old spot {b0}")
         # a quick tap or tiny scribble doesn't make a shape
-        pg.click("#rd-undo"); pg.click("#rd-undo"); pg.wait_for_timeout(200)
+        pg.click("#rd-edit"); pg.wait_for_timeout(300); pg.click("#rd-undo"); pg.click("#rd-undo"); pg.wait_for_timeout(200)
         draw_free([(0.5, 0.5), (0.505, 0.505), (0.5, 0.51)])
         check("nothing hidden" in pg.inner_text("#rd-info"), f"[{vp}] a tiny scribble doesn't hide anything: '{pg.inner_text('#rd-info')[:40]}'")
         check(not errs, f"[{vp}] no page errors: {errs or 'none'}")

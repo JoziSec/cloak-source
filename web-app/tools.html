@@ -9,22 +9,10 @@
     <p class="hint" id="rp-status" role="status"></p>
   </div>
   <div id="rd-work" hidden>
-    <div class="tbar">
-      <div class="seg" id="rd-mode" role="group" aria-label="Effect">
-        <button type="button" data-mode="black" class="on">BLACK OUT</button><button type="button" data-mode="pixel">PIXELATE</button><button type="button" data-mode="blur">BLUR</button>
-      </div>
-      <div class="seg" id="rd-shape" role="group" aria-label="Shape">
-        <button type="button" data-shape="rect" class="on" title="Rectangle">▭ RECTANGLE</button><button type="button" data-shape="square" title="Square">■ SQUARE</button><button type="button" data-shape="oval" title="Oval">⬭ OVAL</button><button type="button" data-shape="circle" title="Circle">● CIRCLE</button><button type="button" data-shape="free" title="Draw freehand around it">✎ FREEHAND</button>
-      </div>
-      <button class="ghost" id="rd-del" type="button" disabled>DELETE SHAPE</button>
-      <button class="ghost" id="rd-undo" type="button">UNDO</button>
-      <button class="ghost" id="rd-clear" type="button">CLEAR</button>
-      <button class="ghost" id="rd-new" type="button">NEW PHOTO</button>
-    </div>
-
-    <div class="stage"><canvas id="rd-canvas"></canvas></div>
-    <div class="tbar end"><span class="hint" id="rd-info"></span><span id="rd-save"></span></div>
-    <p class="hint" id="rd-help" style="margin-top:10px">Pick an effect and a shape, then drag over anything you want to hide. With FREEHAND, draw around it with your finger or mouse: the outline closes itself. Tap a shape afterwards to move it, resize it from its corners, or change its effect or shape. To scroll the page, touch outside the photo. Black out is the safest for text and numbers; oval and circle suit faces.</p>
+    <p class="hint">Tap the photo to hide parts of it. Nothing is drawn while you scroll here.</p>
+    <button type="button" class="rdview" id="rd-edit" aria-label="Edit the photo"><canvas id="rd-view"></canvas><span class="zoom">✎ EDIT</span></button>
+    <p class="hint" id="rd-info"></p>
+    <div class="tbar"><span id="rd-save"></span><button class="ghost" id="rd-new" type="button">NEW PHOTO</button></div>
   </div>
   <!-- PDF: boxes on pages, then a new PDF made of pictures of the pages -->
   <div id="rp-lock" class="panel" hidden>
@@ -39,22 +27,39 @@
     </div>
     <div class="tbar rpq"><span class="hint">Or find all:</span><button class="ghost" type="button" data-pat="long">LONG NUMBERS</button><button class="ghost" type="button" data-pat="phone">PHONE NUMBERS</button><button class="ghost" type="button" data-pat="mail">EMAILS</button></div>
     <p class="hint" id="rp-msg" role="status"></p>
-    <div class="tbar rptools">
-      <div class="seg" id="rp-tool" role="group" aria-label="What dragging does"><button type="button" data-tool="mark" class="on">DRAW BOXES</button><button type="button" data-tool="move">MOVE PAGE</button></div>
-      <div class="seg" role="group" aria-label="Zoom"><button type="button" id="rp-out" aria-label="Zoom out">−</button><button type="button" id="rp-in" aria-label="Zoom in">+ ZOOM</button></div>
-      <button class="ghost" id="rp-del" type="button" disabled>DELETE BOX</button>
-      <button class="ghost" id="rp-undo" type="button" disabled>UNDO</button>
-      <button class="ghost" id="rp-clear" type="button" disabled>CLEAR</button>
-      <button class="ghost" id="rp-new" type="button">NEW FILE</button>
-    </div>
-    <div class="rpnav"><button class="ghost" id="rp-prev" type="button" aria-label="Page before">◀</button><div id="rp-pages" class="rppages"></div><button class="ghost" id="rp-next" type="button" aria-label="Next page">▶</button></div>
-    <div class="stage rpstage" id="rp-stage"><canvas id="rp-canvas"></canvas></div>
-    <p class="hint" id="rp-info"></p>
+    <div class="tbar"><span class="hint" id="rp-info"></span><button class="ghost" id="rp-undo" type="button" disabled>UNDO</button><button class="ghost" id="rp-clear" type="button" disabled>CLEAR ALL</button><button class="ghost" id="rp-new" type="button">NEW FILE</button></div>
+    <p class="hint">Tap a page to open it and draw on it. Nothing is drawn while you scroll here.</p>
+    <div class="pages" id="rp-pages"></div>
     <div class="tbar"><div class="seg" id="rp-size" role="group" aria-label="File size"><button type="button" data-q="small">SMALLER FILE</button><button type="button" data-q="mid" class="on">NORMAL</button><button type="button" data-q="sharp">SHARPEST</button></div><button class="primary" id="rp-go" type="button">BLACK OUT THE PDF</button></div>
+    <p class="hint" id="rp-how">You get one new PDF with all the pages in it. Mark something first, then tap the button. SAVE appears when it is ready.</p>
     <div id="rp-res" class="result" role="status" hidden></div>
-    <p class="hint" style="margin-top:10px">Drag over what you want to hide, or search for it. Tap a box to move it, resize it or delete it. <b>Look at every page yourself before you send the file</b>: a search can miss words, and it can't read scans or pictures. The new PDF is made of pictures of the pages, so its text can't be selected or searched.</p>
+    <p class="hint" style="margin-top:10px"><b>Open and look at every page yourself before you send the file</b>: a search can miss words, and it can't read scans or pictures. The new PDF is made of pictures of the pages, so its text can't be selected or searched.</p>
   </div>
 </section>
+<!-- The editors fill the screen, so drawing and scrolling never use the same finger -->
+<dialog id="rd-ed" class="edlg" aria-labelledby="rd-et">
+  <div class="dh"><h2 id="rd-et">EDIT PHOTO</h2><button class="primary" id="rd-done" type="button">DONE</button></div>
+  <div class="edbar">
+    <div class="seg" id="rd-mode" role="group" aria-label="Effect"><button type="button" data-mode="black" class="on">BLACK OUT</button><button type="button" data-mode="pixel">PIXELATE</button><button type="button" data-mode="blur">BLUR</button></div>
+    <div class="seg" id="rd-shape" role="group" aria-label="Shape"><button type="button" data-shape="rect" class="on" title="Rectangle" aria-label="Rectangle">▭<span> RECTANGLE</span></button><button type="button" data-shape="square" title="Square" aria-label="Square">■<span> SQUARE</span></button><button type="button" data-shape="oval" title="Oval" aria-label="Oval">⬭<span> OVAL</span></button><button type="button" data-shape="circle" title="Circle" aria-label="Circle">●<span> CIRCLE</span></button><button type="button" data-shape="free" title="Draw freehand around it" aria-label="Freehand">✎<span> FREEHAND</span></button></div>
+  </div>
+  <div class="stage edstage" id="rd-stage"><canvas id="rd-canvas"></canvas></div>
+  <p class="hint edhint" id="rd-einfo"></p>
+  <div class="edbar">
+    <div class="seg" role="group" aria-label="Zoom"><button type="button" id="rd-out" class="big" aria-label="Zoom out">−</button><button type="button" id="rd-in" class="big" aria-label="Zoom in">+</button></div>
+    <button class="ghost" id="rd-del" type="button" disabled>DELETE</button><button class="ghost" id="rd-undo" type="button">UNDO</button><button class="ghost" id="rd-clear" type="button">CLEAR</button>
+  </div>
+</dialog>
+<dialog id="rp-ed" class="edlg" aria-labelledby="rp-et">
+  <div class="dh"><h2 id="rp-et">PAGE 1</h2><button class="primary" id="rp-done" type="button">DONE</button></div>
+  <div class="stage edstage" id="rp-stage"><canvas id="rp-canvas"></canvas></div>
+  <p class="hint edhint" id="rp-einfo"></p>
+  <div class="edfoot"><div class="edbar">
+    <div class="seg" id="rp-tool" role="group" aria-label="What dragging does"><button type="button" data-tool="mark" class="on">DRAW BOXES</button><button type="button" data-tool="move">MOVE PAGE</button></div>
+    <div class="seg" role="group" aria-label="Zoom"><button type="button" id="rp-out" class="big" aria-label="Zoom out">−</button><button type="button" id="rp-in" class="big" aria-label="Zoom in">+</button></div>
+  </div>
+  <div class="edbar"><button class="ghost" id="rp-prev" type="button" aria-label="Page before">◀</button><button class="ghost" id="rp-del" type="button" disabled>DELETE</button><button class="ghost" id="rp-eundo" type="button" disabled>UNDO</button><button class="ghost" id="rp-next" type="button" aria-label="Next page">▶</button></div></div>
+</dialog>
 
 <!-- ===== PDF ===== -->
 <section class="tool wrap" data-tab="pdf" id="t-pdf" hidden>
@@ -297,7 +302,7 @@
 <section class="tool wrap" data-tab="help" id="t-help" hidden>
   <p class="hint">Tap a card to see what a tool does and how to use it.</p>
   <details class="hp"><summary>Scan &amp; Clean<span>See and remove what a file says about you</span></summary><div><ol><li>Choose one or more files: photos, videos, music, PDF, Word, Excel or PowerPoint.</li><li>Read the report. It lists signs of AI, your location, camera details, names, dates and editing software.</li><li>Save the clean copy. Your original file is not changed.</li></ol><ul><li>Signs of AI are signals, not proof. They can be removed or faked, and some invisible marks can't be read.</li><li>Pictures, video and sound are copied exactly, so they lose no quality.</li><li>It doesn't change what you can see in a photo. Use Redact for that.</li></ul><a class="btn primary" href="#clean" data-go="clean">OPEN SCAN &AMP; CLEAN</a></div></details>
-  <details class="hp"><summary>Redact<span>Hide parts of a photo or a PDF</span></summary><div><p><b>A photo</b></p><ol><li>Choose a photo.</li><li>Pick <b>Black out</b>, <b>Pixelate</b> or <b>Blur</b>, and a shape.</li><li>Drag over what you want to hide. Tap a shape to move or resize it.</li><li>Save the new photo.</li></ol><ul><li>Black out is the safest choice for text and numbers.</li><li>The hidden parts are gone for good in the saved photo.</li></ul><p><b>A PDF</b>, such as a bank statement, payslip or contract</p><ol><li>Choose a PDF. If it has a password, type it in.</li><li>Type a name or number and tap <b>Find</b>, or use <b>Long numbers</b>, <b>Phone numbers</b> or <b>Emails</b>. You can also drag boxes over anything.</li><li>Look at every page. Tap a box to move, resize or delete it.</li><li>Tap <b>Black out the PDF</b>, then save it.</li></ol><ul><li>The words under the boxes are really gone. The app checks the new file before you can save it.</li><li>Every page becomes a picture, so its text can't be selected or searched, and the file can be bigger.</li><li>Searching can miss words, and it can't read scans or pictures. Mark those by hand.</li><li>A saved copy has no password, even if the original had one.</li></ul><a class="btn primary" href="#redact" data-go="redact">OPEN REDACT</a></div></details>
+  <details class="hp"><summary>Redact<span>Hide parts of a photo or a PDF</span></summary><div><p><b>A photo</b></p><ol><li>Choose a photo.</li><li>Pick <b>Black out</b>, <b>Pixelate</b> or <b>Blur</b>, and a shape.</li><li>The photo opens in the editor. Drag over what you want to hide. Tap a shape to move or resize it. Use two fingers to zoom in and move around.</li><li>Tap <b>Done</b>, then save the new photo.</li></ol><ul><li>Black out is the safest choice for text and numbers.</li><li>The hidden parts are gone for good in the saved photo.</li></ul><p><b>A PDF</b>, such as a bank statement, payslip or contract</p><ol><li>Choose a PDF. If it has a password, type it in.</li><li>Type a name or number and tap <b>Find</b>, or use <b>Long numbers</b>, <b>Phone numbers</b> or <b>Emails</b>. Every match is covered.</li><li>Tap a page to open it. Drag boxes over anything else, and tap a box to move, resize or delete it. Use two fingers to zoom in. Look at every page, then tap <b>Done</b>.</li><li>Tap <b>Black out the PDF</b>, then <b>Save</b>. You get one new PDF with all the pages. To get separate pages, open it in PDF Tools and use <b>Split into pages</b>.</li></ol><ul><li>The words under the boxes are really gone. The app checks the new file before you can save it.</li><li>Every page becomes a picture, so its text can't be selected or searched, and the file can be bigger.</li><li>Searching can miss words, and it can't read scans or pictures. Mark those by hand.</li><li>A saved copy has no password, even if the original had one.</li></ul><a class="btn primary" href="#redact" data-go="redact">OPEN REDACT</a></div></details>
   <details class="hp"><summary>Doc Scanner<span>Turn paper into a clean PDF</span></summary><div><ol><li>Take a photo of the page, or choose one. A darker table and good light work best.</li><li>Check the four corners and drag them if needed.</li><li>Add more pages, then save one PDF or JPGs.</li></ol><ul><li>Choose colour, clean, grey or black and white.</li></ul><a class="btn primary" href="#scanner" data-go="scanner">OPEN DOC SCANNER</a></div></details>
   <details class="hp"><summary>PDF Tools<span>Merge, split, sign and shrink PDFs</span></summary><div><ol><li>Add PDFs or photos. Several files become one.</li><li>Reorder, rotate or delete pages. Tap a page to see it large.</li><li>Use <b>Sign / add text</b> to add a signature, words or today's date.</li><li>Save as one PDF, take out selected pages, split into single pages, or shrink.</li></ol><ul><li>A drawn signature is a picture, not a certified digital signature.</li><li>Shrinking turns pages into pictures, so the text can't be selected any more.</li></ul><a class="btn primary" href="#pdf" data-go="pdf">OPEN PDF TOOLS</a></div></details>
   <details class="hp"><summary>Convert<span>Change a photo's format or size</span></summary><div><ol><li>Choose JPG, PNG or WebP. iPhone HEIC photos work too.</li><li>Pick a size: the longest side, or an exact size for a banner or post.</li><li>Choose your photos and save them, one by one or all together.</li></ol><ul><li>You can also aim for a file size, for forms and email limits.</li><li>Hidden data such as your location is left out.</li></ul><a class="btn primary" href="#convert" data-go="convert">OPEN CONVERT</a></div></details>

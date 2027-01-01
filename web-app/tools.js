@@ -56,6 +56,7 @@ for (const w of ["#tiles", "#to-help", "#t-help"]) $(w).addEventListener("click"
 // Opens once after an update, only for people who already had the app. "What's new" at the bottom opens it any time.
 // For an update or fix people would notice: put an entry on top with the next number. Small fixes get no entry, so nothing opens.
 const NEWS = [
+  { id: 3, v: "0.2.4", items: [["Redact: no more drawing by accident", "Photos and PDF pages now open in their own full-screen editor when you tap them, so scrolling past one never draws on it. Use two fingers to zoom in.", "redact"]] },
   { id: 2, v: "0.2.4", items: [["Black out parts of a PDF", "Redact now opens PDFs too. Search for a name or number, or draw boxes, to hide it in a bank statement, payslip or contract. The covered text is really removed, and the new file is checked before you save it.", "redact"]] },
   { id: 1, v: "0.2.3", items: [["What can this app do?", "A page on the first screen explains every tool, step by step.", "help"]] },
 ];
@@ -70,7 +71,7 @@ const NEWS = [
   // A page that is already run by the offline worker means the app was here before this visit.
   const sw = location.protocol !== "file:" && navigator.serviceWorker, had = !!(sw && sw.controller); if (!sw || /[?&]shared=/.test(location.search)) return;
   let seen = 0, kept = false; try { seen = +localStorage.getItem("np-news") || 0; if (seen >= NEWS[0].id) return; localStorage.setItem("np-news", NEWS[0].id); kept = +localStorage.getItem("np-news") === NEWS[0].id; } catch (e) {}   // noted before it opens, so it can't keep coming back
-  if (had && kept) setTimeout(() => { if (!document.querySelector("dialog[open]")) show(seen ? NEWS.filter((n) => n.id > seen) : NEWS.slice(0, 1)); }, 700);
+  if (had && kept) setTimeout(() => { if (!document.querySelector("dialog[open]")) show(NEWS.filter((n) => n.id > (seen || 1))); }, 700);
 })();
 
 // ---------- third-party code, loaded only when a tool needs it ----------
@@ -201,11 +202,26 @@ function wireDrop(el, fn) {
 }
 function segPick(seg, attr, cb) { seg.addEventListener("click", (e) => { const b = e.target.closest(`[data-${attr}]`); if (!b) return; seg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); cb(b.dataset[attr]); }); }
 
+// ---------- full-screen editors ----------
+// An editor is a step of its own for the Back button: Back closes it and stays in the tool.
+function openEditor(d) { if (d.open) return; d.showModal(); history.pushState({ ...(history.state || {}), np: tab, editor: 1, fromHome: false }, ""); }
+function wireEditor(d, done, closed) { done.onclick = () => d.close(); d.addEventListener("close", () => { if (history.state && history.state.editor) history.back(); closed(); }); }
+// Two fingers zoom and move the picture, in any mode. get() gives the zoom, set(zoom, finished) uses it.
+function pinchZoom(stage, cv, get, set, start) {
+  let g = null; const mid = (t) => { const b = stage.getBoundingClientRect(), q = b.width / Math.max(1, stage.offsetWidth); return [((t[0].clientX + t[1].clientX) / 2 - b.left) / q, ((t[0].clientY + t[1].clientY) / 2 - b.top) / q]; }, far = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  stage.addEventListener("touchstart", (e) => { if (e.touches.length !== 2) return; start(); const m = mid(e.touches); g = { d: far(e.touches), z: get(), x: (stage.scrollLeft + m[0]) / Math.max(1, cv.offsetWidth), y: (stage.scrollTop + m[1]) / Math.max(1, cv.offsetHeight) }; }, { passive: true });
+  stage.addEventListener("touchmove", (e) => { if (!g || e.touches.length !== 2) return; e.preventDefault(); set(Math.max(1, Math.min(5, g.z * far(e.touches) / g.d)), false); const m = mid(e.touches); stage.scrollLeft = g.x * cv.offsetWidth - m[0]; stage.scrollTop = g.y * cv.offsetHeight - m[1]; }, { passive: false });
+  const end = (e) => { if (g && e.touches.length < 2) { g = null; set(get(), true); } }; stage.addEventListener("touchend", end); stage.addEventListener("touchcancel", end);
+}
+// Zoom with a button: the middle of what you see stays in the middle.
+function zoomMiddle(stage, cv, change) { const x = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, cv.offsetWidth), y = (stage.scrollTop + stage.clientHeight / 2) / Math.max(1, cv.offsetHeight); change(); stage.scrollLeft = x * cv.offsetWidth - stage.clientWidth / 2; stage.scrollTop = y * cv.offsetHeight - stage.clientHeight / 2; }
+
 // ===================== REDACT =====================
 TOOL_INIT.redact = () => {
   // Two canvases: "ocv" holds the real result (photo + effects, what gets saved);
   // "cv" is what you see: the result plus the selection outline and handles, which are never saved.
   const cv = $("#rd-canvas"), ctx = cv.getContext("2d"), ocv = document.createElement("canvas"), octx = ocv.getContext("2d");
+  const ed = $("#rd-ed"), stage = $("#rd-stage"), view = $("#rd-view"); let zoom = 1;
   let src = null, rects = [], mode = "black", shape = "rect", sel = -1, act = null, name = "photo.jpg", outType = "image/jpeg";
   const outFor = (n) => { const e = extOf(n); return e === "png" ? "image/png" : e === "webp" ? "image/webp" : "image/jpeg"; };
   const round = (sh) => sh === "oval" || sh === "circle", even = (sh) => sh === "square" || sh === "circle";
@@ -232,7 +248,7 @@ TOOL_INIT.redact = () => {
   addEventListener("keydown", (e) => {
     if (tab !== "redact" || sel < 0 || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "")) return;
     if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); $("#rd-del").click(); }
-    if (e.key === "Escape") { select(-1); render(); }
+    if (e.key === "Escape") { e.preventDefault(); select(-1); render(); }   // once more closes the editor
   });
   TOOL_DROP.redact = (files) => { const d = files.find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name)); if (d) { $("#rd-new").click(); redactPdf.open(d); return; } const f = files.find((x) => /^image\//.test(x.type) || isHeic(x)); if (f) { redactPdf.close(); open(f); } };
   wireDrop($("#t-redact"));
@@ -241,18 +257,17 @@ TOOL_INIT.redact = () => {
     try { src = await decodeToCanvas(file); } catch (e) { $("#rd-info").textContent = e.message; $("#rd-work").hidden = false; return; }
     name = file.name || "photo.jpg"; outType = outFor(name); rects = []; select(-1);
     cv.width = ocv.width = src.width; cv.height = ocv.height = src.height;
-    $("#rd-empty").hidden = true; $("#rd-work").hidden = false; fit(); render();
-    requestAnimationFrame(() => showTop($("#rd-work")));
+    $("#rd-empty").hidden = true; $("#rd-work").hidden = false; preview(); showTop($("#rd-work")); edit();
   }
-  // the whole photo fits on screen, so every part can be reached without scrolling while drawing
-  // On phones the photo takes at most ~55% of the screen height, so there is always room above and below
-  // it to scroll with a finger (touching the photo draws).
-  function fit() {
-    if (!src) return; const st = cv.parentElement, vh = innerHeight / ZOOM(), phone = innerWidth / ZOOM() < 700;
-    const maxH = phone ? Math.max(200, vh * 0.55) : Math.max(240, vh - 260);
-    cv.style.width = Math.floor(Math.min(st.clientWidth, maxH * cv.width / cv.height)) + "px";
-  }
-  addEventListener("resize", () => { if (tab === "redact") fit(); });
+  // In the editor the whole photo fits on the screen; zoom in for small things.
+  function fit() { if (!src || !ed.open) return; cv.style.width = Math.max(20, Math.floor(Math.min(stage.clientWidth / cv.width, stage.clientHeight / cv.height) * cv.width * zoom)) + "px"; $("#rd-out").disabled = zoom <= 1; $("#rd-in").disabled = zoom >= 5; }
+  function edit() { if (!src) return; zoom = 1; openEditor(ed); fit(); render(); }
+  $("#rd-edit").onclick = edit;
+  wireEditor(ed, $("#rd-done"), () => { act = null; select(-1); paint(); preview(); });
+  pinchZoom(stage, cv, () => zoom, (z) => { zoom = z; fit(); render(); }, () => { act = null; });
+  for (const [b, d] of [["#rd-in", 0.5], ["#rd-out", -0.5]]) $(b).onclick = () => zoomMiddle(stage, cv, () => { zoom = Math.max(1, Math.min(5, zoom + d)); fit(); render(); });
+  function preview() { octx.drawImage(src, 0, 0); rects.forEach(effect); const k = Math.min(1, 1400 / Math.max(ocv.width, ocv.height)); view.width = Math.round(ocv.width * k); view.height = Math.round(ocv.height * k); view.getContext("2d").drawImage(ocv, 0, 0, view.width, view.height); refreshSave(); }
+  addEventListener("resize", () => { if (ed.open) { fit(); render(); } });
   function effect(r) {
     const x = Math.max(0, Math.round(r.x)), y = Math.max(0, Math.round(r.y));
     const w = Math.min(ocv.width - x, Math.round(r.x + r.w) - x), h = Math.min(ocv.height - y, Math.round(r.y + r.h) - y);
@@ -283,8 +298,7 @@ TOOL_INIT.redact = () => {
       if (round(r.shape) || r.shape === "free") { ctx.save(); ctx.lineWidth = u; ctx.strokeStyle = "rgba(255,79,216,.6)"; ctx.setLineDash([u * 3, u * 3]); ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.restore(); }
       for (const [hx, hy] of corners(r)) { ctx.beginPath(); ctx.arc(hx, hy, 9 * u, 0, 7); ctx.fillStyle = "#ff4fd8"; ctx.fill(); ctx.lineWidth = 2 * u; ctx.strokeStyle = "#fff"; ctx.stroke(); }
     }
-    $("#rd-info").textContent = rects.length ? `${rects.length} area${rects.length === 1 ? "" : "s"} hidden · ${cv.width}×${cv.height}` + (sel >= 0 ? " · drag to move, corners to resize" : " · tap a shape to adjust it") : `${cv.width}×${cv.height} · nothing hidden yet`;
-    if (!act) refreshSave();
+    $("#rd-info").textContent = $("#rd-einfo").textContent = rects.length ? `${rects.length} area${rects.length === 1 ? "" : "s"} hidden · ${cv.width}×${cv.height}` + (sel >= 0 ? " · drag to move, corners to resize" : " · tap a shape to adjust it") : `${cv.width}×${cv.height} · nothing hidden yet`;
   }
   let saveTimer = 0;
   function refreshSave() {
@@ -303,7 +317,7 @@ TOOL_INIT.redact = () => {
     return null;
   }
   cv.addEventListener("pointerdown", (e) => {
-    if (!src) return; cv.setPointerCapture(e.pointerId); const p = pt(e), h = hit(p);
+    if (!src || act || !e.isPrimary) return; cv.setPointerCapture(e.pointerId); const p = pt(e), h = hit(p);
     if (h && h.kind === "size") act = { kind: "size", i: h.i, ax: h.anchor[0], ay: h.anchor[1] };
     else if (h) { select(h.i); const r = rects[h.i]; act = { kind: "move", i: h.i, ox: p.x - r.x, oy: p.y - r.y }; }
     else { select(-1); act = { kind: "new", x0: p.x, y0: p.y, r: { x: p.x, y: p.y, w: 0, h: 0 }, free: shape === "free", pts: [[p.x, p.y]] }; }
@@ -343,7 +357,7 @@ TOOL_INIT.redact = () => {
 const redactPdf = (() => {
   const shut = (d) => { try { const r = d.loadingTask.destroy(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
   let doc = null, name = "", pages = [], at = 0, sel = -1, tool = "mark", zoom = 1, act = null, past = [], job = 0, quality = "mid", pageCv = null, pending = null, drawn = 0, ready = false;
-  const cv = $("#rp-canvas"), ctx = cv.getContext("2d"), stage = $("#rp-stage");
+  const cv = $("#rp-canvas"), ctx = cv.getContext("2d"), stage = $("#rp-stage"), ed = $("#rp-ed"), grid = $("#rp-pages");
   const say = (t) => ($("#rp-msg").textContent = t || ""), total = () => pages.reduce((n, p) => n + p.boxes.length, 0), plural = (n, w, ws) => `${n} ${n === 1 ? w : ws || w + "s"}`;
   function close() {
     job++; if (doc) shut(doc); doc = null; pages = []; past = []; sel = -1; act = null; pageCv = null; pending = null; zoom = 1;
@@ -356,11 +370,11 @@ const redactPdf = (() => {
       const lib = await pdfjs(), data = new Uint8Array(await file.arrayBuffer());
       const d = await lib.getDocument({ data, password, isEvalSupported: false, enableXfa: false }).promise;
       if (my !== job) { shut(d); return; }
-      const list = [];
-      for (let i = 1; i <= d.numPages; i++) { const pg = await d.getPage(i), v = pg.getViewport({ scale: 1 }); list.push({ w: v.width, h: v.height, boxes: [], text: null }); if (my !== job) { shut(d); return; } }
-      doc = d; name = file.name || "document.pdf"; pages = list; at = 0; past = []; sel = -1; zoom = 1; pending = null;
+      const all = [];
+      for (let i = 1; i <= d.numPages; i++) { const pg = await d.getPage(i), v = pg.getViewport({ scale: 1 }); all.push({ w: v.width, h: v.height, boxes: [], text: null }); if (my !== job) { shut(d); return; } }
+      doc = d; name = file.name || "document.pdf"; pages = all; at = 0; past = []; sel = -1; zoom = 1; pending = null;
       $("#rp-status").textContent = ""; $("#rp-pw").value = ""; $("#rp-lock").hidden = true; $("#rd-empty").hidden = true; $("#rp-work").hidden = false; setTool("mark"); say("");
-      await show(0); requestAnimationFrame(() => showTop($("#rp-work")));
+      thumbs(); list(); requestAnimationFrame(() => showTop($("#rp-work")));
     } catch (e) {
       if (my !== job) return; $("#rp-status").textContent = "";
       if (e && e.name === "PasswordException") { pending = file; $("#rd-empty").hidden = true; $("#rp-lock").hidden = false; $("#rp-pwmsg").textContent = password ? "That password didn't open this PDF. Try again." : ""; $("#rp-pw").focus(); }
@@ -372,21 +386,32 @@ const redactPdf = (() => {
     const pg = await doc.getPage(i + 1), vp = pg.getViewport({ scale }), c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
     const x = c.getContext("2d", { willReadFrequently: false }); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: x, viewport: vp }).promise; return c;
   }
-  function size() {
-    const p = pages[at], vh = innerHeight / ZOOM(), phone = innerWidth / ZOOM() < 700, maxH = phone ? Math.max(260, vh * 0.6) : Math.max(320, vh - 150), maxW = stage.clientWidth;
-    return { fit: Math.min(maxW / p.w, phone ? 9 : maxH / p.h * 1.5), maxH };
-  }
+  const fit = () => { const p = pages[at]; return Math.min(stage.clientWidth / p.w, stage.clientHeight / p.h); };
+  const wide = () => { cv.style.width = Math.max(20, Math.floor(pages[at].w * fit() * zoom)) + "px"; };
   async function show(i) {
-    if (!doc) return; at = Math.max(0, Math.min(pages.length - 1, i)); sel = -1; act = null; const my = ++drawn, p = pages[at], { fit, maxH } = size();
-    const css = fit * zoom, dpr = (devicePixelRatio || 1) * ZOOM(), scale = Math.min(css * dpr, Math.sqrt(12e6 / (p.w * p.h))); list(); ready = false;
-    let c; try { c = await picture(at, scale); } catch (e) { if (my === drawn) say("This page couldn't be drawn."); return; }
-    if (my !== drawn || !doc) return; pageCv = c; cv.width = c.width; cv.height = c.height; cv.style.width = Math.floor(p.w * css) + "px"; stage.style.maxHeight = Math.floor(maxH) + "px"; ready = true; paint();
+    if (!doc || !ed.open) return; const turned = i !== at; at = Math.max(0, Math.min(pages.length - 1, i)); if (turned) sel = -1; act = null; const my = ++drawn, p = pages[at], scale = Math.min(fit() * zoom * (devicePixelRatio || 1) * ZOOM(), Math.sqrt(12e6 / (p.w * p.h))); if (turned) ready = false; bar();
+    let c; try { c = await picture(at, scale); } catch (e) { if (my === drawn) $("#rp-einfo").textContent = "This page couldn't be drawn."; return; }
+    if (my !== drawn || !doc) return; pageCv = c; cv.width = c.width; cv.height = c.height; wide(); ready = true; paint();
   }
+  const edit = (i) => { if (!doc) return; zoom = 1; at = -1; openEditor(ed); setTool("mark"); show(i); };
+  // ---- the pages on the tool's own screen: pictures to look at and tap, drawn when they come into view ----
+  let eye = null;
+  function thumbs() {
+    if (eye) eye.disconnect(); const d = doc;
+    grid.innerHTML = pages.map((p, i) => `<div class="pg" data-p="${i}"><button type="button" class="th" aria-label="Open page ${i + 1}"><canvas width="3" height="4"></canvas><span class="zoom">✎ OPEN</span></button><div class="meta2"><span class="n">Page ${i + 1}</span><span></span></div></div>`).join("");
+    let line = Promise.resolve(); eye = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { eye.unobserve(e.target); const i = +e.target.dataset.p; line = line.then(async () => { if (doc !== d) return; try { const t = await picture(i, 320 / pages[i].w); if (doc === d) { pages[i].small = t; thumb(i); } } catch (x) {} }); } }, { rootMargin: "300px" });
+    grid.querySelectorAll(".pg").forEach((g) => eye.observe(g));
+  }
+  function thumb(i) {
+    const p = pages[i], g = grid.children[i]; if (!g) return; const n = p.boxes.length; g.classList.toggle("has", !!n); g.querySelector(".meta2 span:last-child").textContent = n ? plural(n, "box", "boxes") : "";
+    if (!p.small) return; const c = g.querySelector("canvas"), x = c.getContext("2d"), s = p.small.width / p.w; c.width = p.small.width; c.height = p.small.height; x.drawImage(p.small, 0, 0); x.fillStyle = "#000"; for (const b of p.boxes) x.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
+  }
+  grid.addEventListener("click", (e) => { const g = e.target.closest(".pg"); if (g) edit(+g.dataset.p); });
   const k = () => cv.width / pages[at].w;                                          // canvas pixels per point
   const px = () => pages[at].w / Math.max(1, cv.getBoundingClientRect().width);     // points per screen pixel
   const corners = (b) => [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]];
   function paint() {
-    if (!pageCv || !doc) return; const s = k(), u = px() * s; ctx.drawImage(pageCv, 0, 0);
+    if (!pageCv || !doc || !ed.open || at < 0) return; const s = k(), u = px() * s; ctx.drawImage(pageCv, 0, 0);
     pages[at].boxes.forEach((b, i) => { ctx.fillStyle = i === sel ? "rgba(0,0,0,.55)" : "#000"; ctx.fillRect(b.x * s, b.y * s, b.w * s, b.h * s); });
     const line = (b, col) => { ctx.save(); ctx.lineWidth = 2 * u; ctx.strokeStyle = col; ctx.setLineDash([8 * u, 6 * u]); ctx.strokeRect(b.x * s, b.y * s, b.w * s, b.h * s); ctx.restore(); };
     if (act && act.kind === "new") { ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(act.b.x * s, act.b.y * s, act.b.w * s, act.b.h * s); line(act.b, "#0aa7c4"); }
@@ -394,19 +419,17 @@ const redactPdf = (() => {
     bar();
   }
   function bar() {
-    const n = total(), on = pages.filter((p) => p.boxes.length).length; $("#rp-del").disabled = sel < 0; $("#rp-undo").disabled = !past.length; $("#rp-clear").disabled = $("#rp-go").disabled = !n;
-    $("#rp-prev").disabled = at === 0; $("#rp-next").disabled = at === pages.length - 1; $("#rp-out").disabled = zoom <= 1; $("#rp-in").disabled = zoom >= 4;
-    $("#rp-info").textContent = `Page ${at + 1} of ${pages.length}. ` + (n ? `${plural(n, "box", "boxes")} on ${plural(on, "page")}.` : "Nothing marked yet.") + (sel >= 0 ? " This box is see-through only while it is chosen." : "");
+    const n = total(), on = pages.filter((p) => p.boxes.length).length, t = n ? `${plural(n, "box", "boxes")} on ${plural(on, "page")}.` : "Nothing marked yet."; $("#rp-del").disabled = sel < 0; $("#rp-undo").disabled = $("#rp-eundo").disabled = !past.length; $("#rp-clear").disabled = $("#rp-go").disabled = !n;
+    $("#rp-info").textContent = `${plural(pages.length, "page")}. ${t}`; if (at < 0) return;
+    $("#rp-prev").disabled = at === 0; $("#rp-next").disabled = at === pages.length - 1; $("#rp-out").disabled = zoom <= 1; $("#rp-in").disabled = zoom >= 5;
+    const m = pages[at] ? pages[at].boxes.length : 0; $("#rp-et").textContent = `PAGE ${at + 1} OF ${pages.length}`; $("#rp-einfo").textContent = sel >= 0 ? "Drag to move it, or pull a corner." : tool === "move" ? "Drag to move around the page." : m ? `${plural(m, "box", "boxes")} on this page. Tap one to change it.` : "Drag over what you want to hide.";
   }
-  function list() {
-    $("#rp-pages").innerHTML = pages.map((p, i) => `<button type="button" data-p="${i}" class="${i === at ? "on" : ""}${p.boxes.length ? " has" : ""}" aria-label="Page ${i + 1}${p.boxes.length ? ", " + plural(p.boxes.length, "box", "boxes") : ""}"${i === at ? ' aria-current="page"' : ""}>${i + 1}</button>`).join("");
-    const b = $("#rp-pages .on"), w = $("#rp-pages"); if (b) w.scrollLeft = b.offsetLeft - w.clientWidth / 2; bar();
-  }
+  const list = () => { pages.forEach((p, i) => thumb(i)); bar(); };
   // ---- changes ----
   const keep = () => { past.push(pages.map((p) => p.boxes.map((b) => ({ ...b })))); if (past.length > 60) past.shift(); stale(); };
   const stale = () => { job++; $("#rp-res").hidden = true; $("#rp-res").innerHTML = ""; };
   function undo() { const s = past.pop(); if (!s) return; stale(); pages.forEach((p, i) => (p.boxes = s[i])); sel = -1; list(); paint(); }
-  function setTool(t) { tool = t; $("#rp-tool").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t)); stage.classList.toggle("moving", t === "move"); if (t === "move") { sel = -1; if (doc) paint(); } }
+  function setTool(t) { tool = t; $("#rp-tool").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t)); stage.classList.toggle("moving", t === "move"); if (t === "move") { sel = -1; if (doc) paint(); } bar(); }
   const pt = (e) => { const b = cv.getBoundingClientRect(), p = pages[at]; return { x: (e.clientX - b.left) * p.w / b.width, y: (e.clientY - b.top) * p.h / b.height }; };
   const clampBox = (x0, y0, x1, y1) => { const p = pages[at], a = Math.max(0, Math.min(x0, x1)), b = Math.max(0, Math.min(y0, y1)); return { x: a, y: b, w: Math.min(p.w, Math.max(x0, x1)) - a, h: Math.min(p.h, Math.max(y0, y1)) - b }; };
   function hit(p) {
@@ -416,7 +439,7 @@ const redactPdf = (() => {
     return null;
   }
   cv.addEventListener("pointerdown", (e) => {
-    if (!ready || tool !== "mark" || act || e.button > 0) return; cv.setPointerCapture(e.pointerId); const p = pt(e), h = hit(p);
+    if (!ready || tool !== "mark" || act || e.button > 0 || !e.isPrimary) return; cv.setPointerCapture(e.pointerId); const p = pt(e), h = hit(p);
     if (h && h.kind === "size") act = { kind: "size", i: h.i, ax: h.a[0], ay: h.a[1], id: e.pointerId };
     else if (h) { sel = h.i; const b = pages[at].boxes[h.i]; act = { kind: "move", i: h.i, ox: p.x - b.x, oy: p.y - b.y, sx: p.x, sy: p.y, id: e.pointerId }; }
     else { sel = -1; act = { kind: "new", x: p.x, y: p.y, b: { x: p.x, y: p.y, w: 0, h: 0 }, id: e.pointerId }; }
@@ -520,7 +543,7 @@ const redactPdf = (() => {
     if (fresh.length) { keep(); for (const [i, b] of fresh) pages[i].boxes.push(b); }
     const on = [...new Set(found.map((f) => f[0]))], label = what.pat ? plural(n, PAT[what.pat][1], PAT[what.pat][2]) : `"${what.q}" ${n === 1 ? "once" : n + " times"}`;
     say(`Found ${label}, on page${on.length > 1 ? "s" : ""} ${on.length > 10 ? on.slice(0, 10).map((i) => i + 1).join(", ") + " and more" : on.map((i) => i + 1).join(", ")}. ${fresh.length ? "The boxes are in place: check them." : "All of it was already covered."}${scans}`);
-    if (!on.includes(at)) await show(on[0]); else { sel = -1; list(); paint(); }
+    sel = -1; list();
   }
   // ---- making and checking the new PDF ----
   async function make() {
@@ -561,13 +584,16 @@ const redactPdf = (() => {
   $("#rp-work .rpq").addEventListener("click", (e) => { const b = e.target.closest("[data-pat]"); if (b) find({ pat: b.dataset.pat }); });
   $("#rp-tool").addEventListener("click", (e) => { const b = e.target.closest("[data-tool]"); if (b) setTool(b.dataset.tool); });
   segPick($("#rp-size"), "q", (q) => { quality = q; stale(); });
-  const zoomTo = async (z) => { const old = zoom; zoom = Math.max(1, Math.min(4, z)); if (zoom === old) return; const fx = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, cv.clientWidth), fy = (stage.scrollTop + stage.clientHeight / 2) / Math.max(1, cv.clientHeight); await show(at); stage.scrollLeft = fx * cv.clientWidth - stage.clientWidth / 2; stage.scrollTop = fy * cv.clientHeight - stage.clientHeight / 2; };
-  $("#rp-in").onclick = () => zoomTo(zoom + 0.5); $("#rp-out").onclick = () => zoomTo(zoom - 0.5);
-  const turn = (i) => { stage.scrollTop = 0; show(i); }; $("#rp-prev").onclick = () => turn(at - 1); $("#rp-next").onclick = () => turn(at + 1); $("#rp-pages").onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) turn(+b.dataset.p); };
+  let sharpen = 0; const zoomed = (z, now) => { zoom = Math.max(1, Math.min(5, z)); wide(); paint(); clearTimeout(sharpen); if (now) sharpen = setTimeout(() => { if (ed.open) show(at); }, 120); };
+  pinchZoom(stage, cv, () => zoom, zoomed, () => { act = null; });
+  $("#rp-in").onclick = () => zoomMiddle(stage, cv, () => zoomed(zoom + 0.5, true)); $("#rp-out").onclick = () => zoomMiddle(stage, cv, () => zoomed(zoom - 0.5, true));
+  const turn = (i) => { stage.scrollTop = 0; show(i); }; $("#rp-prev").onclick = () => turn(at - 1); $("#rp-next").onclick = () => turn(at + 1);
+  wireEditor(ed, $("#rp-done"), () => { act = null; sel = -1; drawn++; pageCv = null; ready = false; if (doc) { list(); const g = grid.children[at]; if (g) g.scrollIntoView({ block: "nearest" }); } });
+  $("#rp-eundo").onclick = undo;
   $("#rp-undo").onclick = undo; $("#rp-clear").onclick = () => { keep(); pages.forEach((p) => (p.boxes = [])); sel = -1; say(""); list(); paint(); };
   $("#rp-del").onclick = () => { if (sel < 0) return; keep(); pages[at].boxes.splice(sel, 1); sel = -1; list(); paint(); }; $("#rp-go").onclick = make;
-  addEventListener("keydown", (e) => { if (tab !== "redact" || !doc || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "")) return; if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); $("#rp-del").click(); } else if (e.key === "Escape") { sel = -1; paint(); } else if (e.key === "ArrowRight" && at < pages.length - 1) turn(at + 1); else if (e.key === "ArrowLeft" && at > 0) turn(at - 1); else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); } });
-  let rz = 0; addEventListener("resize", () => { if (tab !== "redact" || !doc) return; clearTimeout(rz); rz = setTimeout(() => show(at), 200); });
+  addEventListener("keydown", (e) => { if (!ed.open || !doc) return; if ((e.key === "Delete" || e.key === "Backspace") && sel >= 0) { e.preventDefault(); $("#rp-del").click(); } else if (e.key === "Escape" && sel >= 0) { e.preventDefault(); sel = -1; paint(); } else if (e.key === "ArrowRight" && at < pages.length - 1) turn(at + 1); else if (e.key === "ArrowLeft" && at > 0) turn(at - 1); else if (e.key === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); } });
+  let rz = 0; addEventListener("resize", () => { if (!ed.open || !doc) return; clearTimeout(rz); rz = setTimeout(() => show(at), 200); });
   return { open, close };
 })();
 
